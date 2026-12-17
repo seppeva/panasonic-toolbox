@@ -606,4 +606,6 @@ body:not(.expert) #camTable th:nth-child(7),body:not(.expert) #camTable td:nth-c
 .tl-bar{height:4px;border-radius:2px;background:var(--rule);overflow:hidden}
 .tl-bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s linear}
 .tl-ctl{margin-top:10px}
+.tl-resume{margin-top:12px;display:flex}
+.tl-resume.tl-sub{margin-top:6px;margin-left:24px}
 .tl-total{margin:12px 0 4px;font-weight:600}

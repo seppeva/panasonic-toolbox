@@ -26,7 +26,7 @@ const icoBtn = (act, icon, title, extra = '') => `<button type="button" class="i
 // Projects: cameras, shows, RP150 rows, scripts, file names and the camera login belong to a project;
 // timing, page paths and the update check are for the whole app. The first project ('default') keeps the
 // keys of earlier versions, so nothing is lost when updating.
-const PROJECT_KEYS = /^(cameras|shows|rpRows|script|scripts|scriptEdit|scriptCams|engCams|gridCams|liveCam|login|expZip|name_.*|delayMs|sceneWait|livePath|setupPath|sceneSet|engSetup|engWbScenes)$/;
+const PROJECT_KEYS = /^(cameras|shows|rpRows|script|scripts|scriptEdit|scriptCams|engCams|gridCams|liveCam|login|expZip|name_.*|delayMs|sceneWait|livePath|setupPath|sceneSet|engSetup|engWbScenes|timelines|tlCam|tlResume|tlPauseTk)$/;
 // settings that moved into projects in 2.14: a project without its own value uses the value from before
 const PROJECT_FALLBACK = /^(delayMs|sceneWait|livePath|setupPath)$/;
 // The app's data lives in state.json, kept by the app itself and handed to this page when it loads (#psState).
@@ -1326,8 +1326,11 @@ async function readOperatorFile(cam) {
     camera: { ip: cam.ip, port: cam.port || 80, model: cam.model, title: cam.title || '', profile: profileFor(cam.model).fam },
     settings: read.filter(r => r.raw).map(r => ({ cmd: r.p.cmd, name: r.p.name, group: r.p.g, raw: r.raw })),
     unavailable: read.filter(r => !r.raw).map(r => ({ cmd: r.p.cmd, name: r.p.name, reason: r.err })),
+    timeline: tlBlocks(cam.ip).map(b => ({ ...b })), // the Timeline page of this camera (kept in the app, not in the camera)
   };
 }
+// A timeline from a file: only blocks the Timeline page knows
+const tlClean = list => Array.isArray(list) ? list.filter(b => b && (b.type === 'wait' || (b.type === 'move' && +b.preset >= 1 && +b.preset <= 100))).map(b => b.type === 'move' ? { type: 'move', preset: +b.preset, secs: tlSecs(b) } : { type: 'wait', secs: tlSecs(b) }) : null;
 
 /* ------------------------------------------------------------------ export */
 function renderExport() {
@@ -1852,7 +1855,10 @@ async function importOperator(cam, data, opts, progress) {
   { const at = lostAt(res); if (at >= 0) throw camLost(cam, res.slice(0, at).filter(r => r?.ok && !isErr(r.body)).length, list.length, before?.settings?.length ? { before } : {}); }
   let failed = list.map((x, i) => ({ x, r: res[i] })).filter(z => !(z.r?.ok && !isErr(z.r.body)));
   if (failed.length) { res = await batch(cam, failed.map(z => ({ type: z.x.cmd.startsWith('#') ? 'ptz' : 'cam', cmd: z.x.raw }))); failed = failed.map((z, i) => ({ x: z.x, r: res[i] })).filter(z => !(z.r?.ok && !isErr(z.r.body))); }
-  return { scene: null, applied: list.length - failed.length, unchanged: all.length - list.length, skipped: data.settings.filter(x => !known.has(x.cmd)), failed: failed.map(z => ({ cmd: z.x.cmd, name: z.x.name, err: /^er2/i.test(z.r?.body || '') ? 'ER2: not changeable in the current mode' : (z.r?.body || z.r?.error || 'ER').slice(0, 8) })), mismatch: [], stored: false, backup, before };
+  // The timeline goes with the operator file (files from before 2.51 have none: then the camera's timeline stays as it is)
+  const tln = tlClean(data.timeline); let tlChanged = false;
+  if (tln && JSON.stringify(tln) !== JSON.stringify(tlClean(before.timeline))) { tlSave(cam.ip, tln); tlChanged = true; if (tlCam()?.ip === cam.ip) tlRender(); }
+  return { scene: null, applied: list.length - failed.length + (tlChanged ? 1 : 0), unchanged: all.length - list.length + (tln && !tlChanged ? 1 : 0), skipped: data.settings.filter(x => !known.has(x.cmd)), failed: failed.map(z => ({ cmd: z.x.cmd, name: z.x.name, err: /^er2/i.test(z.r?.body || '') ? 'ER2: not changeable in the current mode' : (z.r?.body || z.r?.error || 'ER').slice(0, 8) })), mismatch: [], stored: false, backup, before };
 }
 // Run one import job (scene or operator) and return its result plus how to undo/redo it.
 async function runJob(cam, src, targetScene, opts, progress) {
@@ -4391,17 +4397,56 @@ async function tlSleep(run, ms, watch) {
   }
   return run.state === 'running';
 }
+$('#tlPauseTk').checked = store.get('tlPauseTk', true) !== false;
+$('#tlResume').checked = !!store.get('tlResume', false);
+const tlTkUi = () => { $('#tlResume').disabled = !$('#tlPauseTk').checked; $('#tlResume').closest('label').classList.toggle('muted', !$('#tlPauseTk').checked); };
+$('#tlPauseTk').onchange = () => { store.set('tlPauseTk', $('#tlPauseTk').checked); tlTkUi(); };
+$('#tlResume').onchange = () => store.set('tlResume', $('#tlResume').checked);
+tlTkUi();
+// The move block of preset p, looking from block `from` onwards (and round again from the top)
+function tlBlockOf(blocks, p, from) {
+  for (let k = 0; k < blocks.length; k++) { const i = (from + k) % blocks.length; if (blocks[i].type === 'move' && +blocks[i].preset === p) return i; }
+  return -1;
+}
 async function tlHold(run) { // paused: give the camera back, wait for Go on or Stop
   await tlSpeedBack(run);
-  while (run.state === 'paused') await new Promise(r => { run.wake = r; setTimeout(r, 500); });
+  // After a takeover, with "Start again by itself" on: watch which preset the operator recalls.
+  // A new recall of a timeline preset, or the same preset again after the camera was moved away from it,
+  // lets the timeline carry on after that preset as soon as the camera stands still there.
+  let last = null, away = false, pending = -1, prev = null;
+  while (run.state === 'paused') {
+    await new Promise(r => { run.wake = r; setTimeout(r, 1000); });
+    if (run.state !== 'paused' || run.why !== 'takeover' || !$('#tlResume').checked || !$('#tlPauseTk').checked) { last = null; pending = -1; prev = null; continue; }
+    const r = await tlCmd(run.cam, 'ptz', '#S'), m = /^s(\d{2})/i.exec(r?.body || ''), pos = await tlWhere(run.cam);
+    if (run.state !== 'paused' || !m || !pos) continue;
+    const p = +m[1] + 1, blocks = tlBlocks(run.cam.ip);
+    if (last === null) { last = p; away = !!run.learned[p] && tlMoved(pos, run.learned[p]); }
+    else if (p !== last) { last = p; away = false; pending = tlBlockOf(blocks, p, run.idx); }
+    else if (pending < 0 && run.learned[p]) {
+      if (tlMoved(pos, run.learned[p])) away = true;
+      else if (away) pending = tlBlockOf(blocks, p, run.idx);
+    }
+    if (pending >= 0 && prev && !tlMoved(prev, pos) && prev.p === pos.p && prev.t === pos.t) {
+      run.learned[p] = pos; run.idx = pending + 1; run.frac = 0; run.state = 'running';
+      tlSay(run, `The operator recalled preset ${p}: carrying on after that block.`);
+      log(`${run.cam.ip}: timeline goes on by itself, the operator recalled preset ${p}`);
+      toast(`${camName(run.cam)}: timeline goes on from preset ${p}`);
+      if (tlCam()?.ip === run.cam.ip) tlRender();
+      break;
+    }
+    prev = pos;
+  }
   run.wake = null;
   return run.state === 'running';
 }
+// Someone else moved the camera: pause (when "Pause when an operator takes over" is ticked). Returns true when it paused.
 function tlTakeover(run, why) {
+  if (!$('#tlPauseTk').checked) { if (run.lastTk !== why) log(`${run.cam.ip}: timeline goes on although ${why}`); run.lastTk = why; return false; }
   run.state = 'paused'; run.why = 'takeover';
-  tlSay(run, `Paused: ${why}. Choose Go on to continue with this block.`);
+  tlSay(run, `Paused: ${why}. ${$('#tlResume').checked ? 'It goes on by itself when the operator recalls a preset of this timeline, or choose Go on.' : 'Choose Go on to continue with this block.'}`);
   log(`${run.cam.ip}: timeline paused, ${why}`, 'WARN');
   toast(`${camName(run.cam)}: timeline paused, someone else moved the camera`);
+  return true;
 }
 async function tlRun(run) {
   const cam = run.cam;
@@ -4416,7 +4461,7 @@ async function tlRun(run) {
       if (b.type === 'wait') {
         tlSay(run, `Waiting ${secs} s (block ${run.idx + 1} of ${run.blocks.length})`);
         const here = await tlWhere(cam);
-        const ok = await tlSleep(run, secs * 1000, async () => { tick(); const now = await tlWhere(cam); if (tlMoved(here, now)) { tlTakeover(run, 'the camera moved during a wait (RP panel or joystick?)'); return true; } return false; });
+        const ok = await tlSleep(run, secs * 1000, async () => { tick(); const now = await tlWhere(cam); if (tlMoved(here, now)) return tlTakeover(run, 'the camera moved during a wait (RP panel or joystick?)'); return false; });
         if (!ok) { if (run.state === 'paused') continue; break; }
       } else {
         await tlSpeedSave(run);
@@ -4426,16 +4471,16 @@ async function tlRun(run) {
         if (!r?.ok || isErr(r.body) || /^rER/i.test(r.body || '')) { run.state = 'paused'; run.why = 'error'; tlSay(run, `Preset ${b.preset} could not be recalled (${r?.status === 401 ? 'login required or wrong password' : r?.body || r?.error || 'no answer'}). Paused.`); continue; }
         tlSay(run, `Going to preset ${b.preset} in ${secs} s (block ${run.idx + 1} of ${run.blocks.length})`);
         const mine = pad2(+b.preset - 1);
-        const ok = await tlSleep(run, secs * 1000, async () => { tick(); const s = await tlCmd(cam, 'ptz', '#S'); const m = /^s(\d{2})/i.exec(s?.body || ''); if (m && m[1] !== mine) { tlTakeover(run, `another preset (${+m[1] + 1}) was recalled`); return true; } return false; });
+        const ok = await tlSleep(run, secs * 1000, async () => { tick(); const s = await tlCmd(cam, 'ptz', '#S'); const m = /^s(\d{2})/i.exec(s?.body || ''); if (m && m[1] !== mine) return tlTakeover(run, `another preset (${+m[1] + 1}) was recalled`); return false; });
         if (!ok) { if (run.state === 'paused') continue; break; }
         // arrived? wait until it stands still (at most 5 s more), then compare with where this preset was last time
         let a = await tlWhere(cam), still = false;
         for (let k = 0; k < 10 && run.state === 'running'; k++) { await sleep(500); const n = await tlWhere(cam); if (a && n && !tlMoved(a, n) && a.p === n.p && a.t === n.t) { still = true; a = n; break; } a = n; }
         if (run.state !== 'running') { if (run.state === 'paused') continue; break; }
-        if (!still) { tlTakeover(run, 'the camera was still moving after the move time (joystick?)'); continue; }
+        if (!still && tlTakeover(run, 'the camera was still moving after the move time (joystick?)')) continue;
         const was = run.learned[b.preset];
-        if (was && tlMoved(was, a)) { tlTakeover(run, `the camera did not end at preset ${b.preset} (moved by someone else?)`); continue; }
-        if (a) run.learned[b.preset] = a;
+        if (was && tlMoved(was, a)) { if (tlTakeover(run, `the camera did not end at preset ${b.preset} (moved by someone else?)`)) continue; }
+        else if (a && still) run.learned[b.preset] = a;
       }
       run.idx++; run.frac = 0;
     }

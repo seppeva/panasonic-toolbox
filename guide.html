@@ -68,7 +68,7 @@ td:first-child{color:var(--text)}
       <li><span>10</span><a href="#s10">Parameters</a></li><li><span>11</span><a href="#s11">RP150 assignment</a></li><li><span>12</span><a href="#s12">Troubleshooting</a></li><li><span>13</span><a href="#s13">Contact</a></li>
     </ul>
   </div>
-  <div class="meta">Version 2.50.1 · December 2026 · seppeva.github.io/panasonic-toolbox</div>
+  <div class="meta">Version 2.51 · December 2026 · seppeva.github.io/panasonic-toolbox</div>
 </section>
 
 <section class="page">
@@ -159,7 +159,7 @@ td:first-child{color:var(--text)}
     <li><span class="btn">Start</span> runs the blocks once; with <span class="btn">Loop</span> on it starts again after the last block until you press <span class="btn">Stop</span>. <span class="btn">Pause</span> waits after the current move; <span class="btn">Go on</span> continues.</li>
   </ol>
   <p><b>A smooth loop:</b> the first block also brings the camera back when the loop starts again, so do not end with a move to the first preset (that would be a move of 0 s); end with a wait if the camera should rest there. The camera stops at every preset; the preset acceleration settings of the operator file make it start and stop gently.</p>
-  <p>While it runs, the camera's preset speed is set to time; Pause and Stop put the old setting back. <b>If someone else takes over</b> (an RP panel recalls a preset or moves the joystick), the timeline pauses by itself and says why; <span class="btn">Go on</span> continues with that block. Tally is not touched. The timeline is saved per camera; keep the app open while it runs.</p>
+  <p>While it runs, the camera's preset speed is set to time; Pause and Stop put the old setting back. <b>If someone else takes over</b> (an RP panel recalls a preset or moves the joystick), the timeline pauses by itself and says why, as long as <b>Pause when an operator takes over</b> is ticked; untick it to let the timeline go on whatever happens. <span class="btn">Go on</span> continues with that block. With <b>Start again by itself when the operator recalls a preset of this timeline</b> ticked as well, it goes on without you: as soon as the operator recalls a preset that is in the timeline and the camera stands still there, the timeline carries on with the block after that preset. Tally is not touched. The timeline is saved per camera, in the project and in the camera's operator file; keep the app open while it runs.</p>
   <div class="foot"><span>Panasonic Toolbox · User guide</span><span>6</span></div>
 </section>
 
@@ -189,7 +189,7 @@ td:first-child{color:var(--text)}
   <table>
     <tr><th style="width:38mm">Kind</th><th>What is in it</th></tr>
     <tr><td>Scene files</td><td>All picture settings of a scene. <i>Live scene only</i> (the picture does not change) or <i>Specific scenes</i>.</td></tr>
-    <tr><td>Operator file</td><td>An operator's own preferences: preset speeds, pan/tilt speed and lens behaviour. Nothing in it is also in the engineering file</td></tr>
+    <tr><td>Operator file</td><td>An operator's own preferences: preset speeds, pan/tilt speed and lens behaviour, plus the camera's timeline. Nothing in it is also in the engineering file</td></tr>
     <tr><td>Engineering file</td><td>The system setup (format, OSD mix, tally, pan/tilt, presets, fans, IP video). No white balance per scene: that is in the scene files.</td></tr>
   </table>
   <p>Select the cameras, choose what to back up, check the file name and click <span class="btn p">Back up</span>. The files go to your project folder; several cameras can go into one ZIP.</p>
