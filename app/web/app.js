@@ -4443,7 +4443,7 @@ async function tlHold(run) { // paused: give the camera back, wait for Go on or 
 function tlTakeover(run, why) {
   if (!$('#tlPauseTk').checked) { if (run.lastTk !== why) log(`${run.cam.ip}: timeline goes on although ${why}`); run.lastTk = why; return false; }
   run.state = 'paused'; run.why = 'takeover';
-  tlSay(run, `Paused: ${why}. ${$('#tlResume').checked ? 'It goes on by itself when the operator recalls a preset of this timeline, or choose Go on.' : 'Choose Go on to continue with this block.'}`);
+  tlSay(run, `Paused: ${why}. ${$('#tlResume').checked ? 'It starts again when the operator selects one of the presets in the timeline, or choose Go on.' : 'Choose Go on to continue with this block.'}`);
   log(`${run.cam.ip}: timeline paused, ${why}`, 'WARN');
   toast(`${camName(run.cam)}: timeline paused, someone else moved the camera`);
   return true;
