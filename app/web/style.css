@@ -609,4 +609,5 @@ body:not(.expert) #camTable th:nth-child(7),body:not(.expert) #camTable td:nth-c
 .tl-resume{margin-top:12px;display:flex}
 .tl-resume.tl-sub{margin-top:6px}
 .tl-resume input{width:16px;height:16px;flex:none;margin:0}
+.tl-resume.off{opacity:.4;cursor:not-allowed;pointer-events:none}
 .tl-total{margin:12px 0 4px;font-weight:600}

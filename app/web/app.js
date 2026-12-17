@@ -4399,7 +4399,7 @@ async function tlSleep(run, ms, watch) {
 }
 $('#tlPauseTk').checked = store.get('tlPauseTk', true) !== false;
 $('#tlResume').checked = !!store.get('tlResume', false);
-const tlTkUi = () => { $('#tlResume').disabled = !$('#tlPauseTk').checked; $('#tlResume').closest('label').classList.toggle('muted', !$('#tlPauseTk').checked); };
+const tlTkUi = () => { $('#tlResume').disabled = !$('#tlPauseTk').checked; $('#tlResume').closest('label').classList.toggle('off', !$('#tlPauseTk').checked); };
 $('#tlPauseTk').onchange = () => { store.set('tlPauseTk', $('#tlPauseTk').checked); tlTkUi(); };
 $('#tlResume').onchange = () => store.set('tlResume', $('#tlResume').checked);
 tlTkUi();
