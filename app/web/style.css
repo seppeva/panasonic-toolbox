@@ -587,15 +587,17 @@ body:not(.expert) #camTable th:nth-child(7),body:not(.expert) #camTable td:nth-c
 #cmdTable tr.nosup [data-act=send]{opacity:.45}
 
 /* Timeline */
-.tl-track{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;min-height:96px;margin:12px 0 8px;padding:10px;border:1px dashed var(--rule);border-radius:10px;background:var(--bg)}
+.tl-track{display:flex;flex-direction:column;gap:6px;min-height:60px;margin:12px 0 8px;padding:10px;border:1px dashed var(--rule);border-radius:10px;background:var(--bg)}
 .tl-track:empty::before{content:"Add a block: + Go to preset or + Wait";color:var(--muted);align-self:center;margin:auto}
-.tl-block{position:relative;display:flex;flex-direction:column;gap:6px;min-width:150px;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--raised);cursor:grab;user-select:none}
+.tl-block{position:relative;display:flex;flex-direction:row;align-items:center;gap:14px;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--raised);cursor:grab;user-select:none}
 .tl-block.move{border-left:4px solid var(--accent)}
 .tl-block.wait{border-left:4px solid var(--muted)}
 .tl-block.now{outline:2px solid var(--accent);outline-offset:1px}
 .tl-block.dragging{opacity:.4}
-.tl-block.over{box-shadow:-4px 0 0 var(--accent)}
-.tl-block h4{margin:0;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tl-block.over{box-shadow:0 -3px 0 var(--accent)}
+.tl-block h4{margin:0;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);width:120px;flex:none}
+.tl-block .grip{color:var(--muted);cursor:grab;font-size:14px;letter-spacing:-2px;flex:none}
+.tl-block .when{margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tl-block .x{background:none;border:0;color:var(--muted);height:20px;width:20px;padding:0;cursor:pointer;font-size:15px;line-height:1}
 .tl-block .x:hover{color:var(--text)}
 .tl-block label{display:flex;flex-direction:row;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin:0}

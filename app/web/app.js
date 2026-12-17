@@ -4277,6 +4277,9 @@ const tlBlocks = ip => (store.get('timelines', {})[ip] || []);
 function tlSave(ip, blocks) { const all = store.get('timelines', {}); all[ip] = blocks; store.set('timelines', all); }
 const tlCam = () => state.cameras.find(c => c.ip === $('#tlCam').value) || null;
 const tlSecs = b => Math.max(1, Math.min(b.type === 'move' ? 99 : 3600, Math.round(+b.secs || 1)));
+// Where a block sits in one run, for example 0:20 – 0:30
+const tlClock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+function tlWhen(blocks, i) { const from = blocks.slice(0, i).reduce((a, b) => a + tlSecs(b), 0); return `<span class="when">${tlClock(from)} – ${tlClock(from + tlSecs(blocks[i]))}</span>`; }
 function tlFmt(s) { s = Math.round(s); const m = Math.floor(s / 60); return m ? `${m} min${s % 60 ? ' ' + (s % 60) + ' s' : ''}` : `${s} s`; }
 function tlEnter() {
   const sel = $('#tlCam'), cams = camsOnly(), was = sel.value || store.get('tlCam', '');
@@ -4304,16 +4307,16 @@ function tlRender() {
   if (!c) { track.innerHTML = ''; $('#tlTotal').textContent = ''; tlUi(); return; }
   const blocks = tlBlocks(c.ip), run = tl.runs.get(c.ip), list = c.presets?.length ? c.presets : Array.from({ length: 100 }, (_, i) => i + 1);
   track.innerHTML = blocks.map((b, i) => b.type === 'move'
-    ? `<div class="tl-block move${run && run.idx === i && run.state !== 'stopped' ? ' now' : ''}" draggable="true" data-i="${i}"><h4>Go to preset <button class="x" data-del title="Remove this block" aria-label="Remove">×</button></h4>
+    ? `<div class="tl-block move${run && run.idx === i && run.state !== 'stopped' ? ' now' : ''}" draggable="true" data-i="${i}"><span class="grip" aria-hidden="true">⋮⋮</span><h4>Go to preset</h4>
         <label>Preset <select data-k="preset">${[...new Set([...list, +b.preset])].sort((x, y) => x - y).map(n => `<option value="${n}" ${n === +b.preset ? 'selected' : ''}>${n}${c.presets && !c.presets.includes(n) ? ' (empty)' : ''}</option>`).join('')}</select></label>
-        <label>In <input type="number" min="1" max="99" data-k="secs" value="${tlSecs(b)}"> s</label></div>`
-    : `<div class="tl-block wait${run && run.idx === i && run.state !== 'stopped' ? ' now' : ''}" draggable="true" data-i="${i}"><h4>Wait <button class="x" data-del title="Remove this block" aria-label="Remove">×</button></h4>
-        <label>For <input type="number" min="1" max="3600" data-k="secs" value="${tlSecs(b)}"> s</label></div>`).join('');
+        <label>In <input type="number" min="1" max="99" data-k="secs" value="${tlSecs(b)}"> s</label>${tlWhen(blocks, i)}<button class="x" data-del title="Remove this block" aria-label="Remove">×</button></div>`
+    : `<div class="tl-block wait${run && run.idx === i && run.state !== 'stopped' ? ' now' : ''}" draggable="true" data-i="${i}"><span class="grip" aria-hidden="true">⋮⋮</span><h4>Wait</h4>
+        <label>For <input type="number" min="1" max="3600" data-k="secs" value="${tlSecs(b)}"> s</label>${tlWhen(blocks, i)}<button class="x" data-del title="Remove this block" aria-label="Remove">×</button></div>`).join('');
   const set = (i, k, v) => { const bl = tlBlocks(c.ip); bl[i] = { ...bl[i], [k]: v }; tlSave(c.ip, bl); tlTotal(); };
   $$('.tl-block', track).forEach(el => {
     const i = +el.dataset.i;
     $('[data-del]', el).onclick = () => { const bl = tlBlocks(c.ip); bl.splice(i, 1); tlSave(c.ip, bl); tlRender(); };
-    $$('[data-k]', el).forEach(f => f.onchange = () => { if (f.dataset.k === 'secs') f.value = tlSecs({ type: el.classList.contains('move') ? 'move' : 'wait', secs: f.value }); set(i, f.dataset.k, +f.value); });
+    $$('[data-k]', el).forEach(f => f.onchange = () => { if (f.dataset.k === 'secs') f.value = tlSecs({ type: el.classList.contains('move') ? 'move' : 'wait', secs: f.value }); set(i, f.dataset.k, +f.value); if (f.dataset.k === 'secs') tlRender(); });
     $$('input,select,button', el).forEach(f => f.addEventListener('mousedown', e => e.stopPropagation()));
     el.ondragstart = e => { tl.drag = i; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); };
     el.ondragend = () => { el.classList.remove('dragging'); $$('.tl-block', track).forEach(x => x.classList.remove('over')); };

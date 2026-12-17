@@ -68,7 +68,7 @@ td:first-child{color:var(--text)}
       <li><span>10</span><a href="#s10">Parameters</a></li><li><span>11</span><a href="#s11">RP150 assignment</a></li><li><span>12</span><a href="#s12">Troubleshooting</a></li><li><span>13</span><a href="#s13">Contact</a></li>
     </ul>
   </div>
-  <div class="meta">Version 2.50 · December 2026 · seppeva.github.io/panasonic-toolbox</div>
+  <div class="meta">Version 2.50.1 · December 2026 · seppeva.github.io/panasonic-toolbox</div>
 </section>
 
 <section class="page">
@@ -155,9 +155,10 @@ td:first-child{color:var(--text)}
   <ol>
     <li>Choose the camera. The app reads which presets it holds; store presets on the Live page first.</li>
     <li>Add blocks: <span class="btn">+ Go to preset</span> (which preset, and in how many seconds the camera gets there: 1 to 99) and <span class="btn">+ Wait</span> (seconds). Any preset can go in, as often as you like.</li>
-    <li>Drag a block to change the order; × removes it. The total time of one run is shown under the buttons.</li>
+    <li>The blocks are listed from top to bottom; each shows when it runs (for example 0:20 – 0:30). Drag a block to change the order; × removes it. The total time of one run is shown under the buttons.</li>
     <li><span class="btn">Start</span> runs the blocks once; with <span class="btn">Loop</span> on it starts again after the last block until you press <span class="btn">Stop</span>. <span class="btn">Pause</span> waits after the current move; <span class="btn">Go on</span> continues.</li>
   </ol>
+  <p><b>A smooth loop:</b> the first block also brings the camera back when the loop starts again, so do not end with a move to the first preset (that would be a move of 0 s); end with a wait if the camera should rest there. The camera stops at every preset; the preset acceleration settings of the operator file make it start and stop gently.</p>
   <p>While it runs, the camera's preset speed is set to time; Pause and Stop put the old setting back. <b>If someone else takes over</b> (an RP panel recalls a preset or moves the joystick), the timeline pauses by itself and says why; <span class="btn">Go on</span> continues with that block. Tally is not touched. The timeline is saved per camera; keep the app open while it runs.</p>
   <div class="foot"><span>Panasonic Toolbox · User guide</span><span>6</span></div>
 </section>
