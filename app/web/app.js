@@ -529,6 +529,7 @@ $$('.tabs button').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.tab === 'params') { renderHttpTargets(); renderCmds(); renderParamTab(); renderOperatorTab(); probeSupport(); }
   if (b.dataset.tab === 'eng') { renderEng(); renderSetup(); }
   if (b.dataset.tab === 'cams' && Date.now() - (state.eipAt || 0) > 60000 && !$('#eipSearch').disabled) { state.eipAt = Date.now(); eipDiscover(); }
+  if (b.dataset.tab === 'timeline') tlEnter();
   if (b.dataset.tab === 'live') liveEnter(); else liveLeave();
   if (b.dataset.tab === 'eng') renderMenuCams(); else menuClose();
   $('.content').scrollTop = 0;
@@ -4265,3 +4266,182 @@ applyExpert();
 
 // Settings > About: the mail link opens the mail app through the app (a mailto link does nothing inside the app window)
 document.addEventListener('click', e => { const a = e.target.closest('a[href^="mailto:"]'); if (!a) return; e.preventDefault(); bridgeFetch('/api/mail_developer', {}).catch(() => toast('Mail to seppe@vanaken.be')); });
+
+/* ---- Timeline: one camera moves by itself, from preset to preset in a chosen time, with waits in between ----
+   A move recalls the preset with the camera's preset speed set to Time (OSJ:29:1, #UPVS = seconds); the old preset
+   speed comes back when the timeline stops or pauses. While it runs the app watches the camera: if someone else moves
+   it (an RP panel recalls a preset or uses the joystick), the timeline pauses and hands the camera back. */
+const TL_TOL = { pt: 0x30, z: 0x18 }; // how far a camera may drift before it counts as moved by someone else
+const tl = { runs: new Map() }; // ip -> run
+const tlBlocks = ip => (store.get('timelines', {})[ip] || []);
+function tlSave(ip, blocks) { const all = store.get('timelines', {}); all[ip] = blocks; store.set('timelines', all); }
+const tlCam = () => state.cameras.find(c => c.ip === $('#tlCam').value) || null;
+const tlSecs = b => Math.max(1, Math.min(b.type === 'move' ? 99 : 3600, Math.round(+b.secs || 1)));
+function tlFmt(s) { s = Math.round(s); const m = Math.floor(s / 60); return m ? `${m} min${s % 60 ? ' ' + (s % 60) + ' s' : ''}` : `${s} s`; }
+function tlEnter() {
+  const sel = $('#tlCam'), cams = camsOnly(), was = sel.value || store.get('tlCam', '');
+  sel.innerHTML = cams.length ? cams.map(c => `<option value="${esc(c.ip)}">${esc(camName(c))} – ${esc(c.ip)}</option>`).join('') : '<option value="">No cameras yet</option>';
+  if (cams.some(c => c.ip === was)) sel.value = was;
+  tlRender(); tlReadPresets();
+}
+$('#tlCam').onchange = () => { store.set('tlCam', $('#tlCam').value); tlRender(); tlReadPresets(); };
+// Which presets the camera holds (#PE00-#PE02: 40 bits each, bit 0 = the first preset of that block)
+async function tlReadPresets() {
+  const c = tlCam(); if (!c) { $('#tlPresets').textContent = ''; return; }
+  $('#tlPresets').textContent = 'Reading presets…';
+  try {
+    const res = await batch(c, ['#PE00', '#PE01', '#PE02'].map(cmd => ({ type: 'ptz', cmd })), { delayMs: 0 });
+    const have = [];
+    res.forEach((r, blk) => { const m = /^pE0\d([0-9A-F]{10})$/i.exec((r?.body || '').trim()); if (!m) return; const bits = BigInt('0x' + m[1]); for (let i = 0; i < 40; i++) if ((bits >> BigInt(i)) & 1n) have.push(blk * 40 + i + 1); });
+    if (!res.some(r => r?.ok && /^pE/i.test(r.body || ''))) throw new Error(res[0]?.status === 401 ? 'login required or wrong password' : res[0]?.error || res[0]?.body || 'no answer');
+    c.presets = have.filter(n => n <= 100);
+    $('#tlPresets').textContent = c.presets.length ? `${c.presets.length} preset${c.presets.length > 1 ? 's' : ''} in the camera` : 'No presets stored in this camera yet (store them on the Live page)';
+  } catch (e) { c.presets = null; $('#tlPresets').textContent = `Presets not read (${e.message}); all 100 can be chosen`; }
+  tlRender();
+}
+function tlRender() {
+  const c = tlCam(), track = $('#tlTrack');
+  if (!c) { track.innerHTML = ''; $('#tlTotal').textContent = ''; tlUi(); return; }
+  const blocks = tlBlocks(c.ip), run = tl.runs.get(c.ip), list = c.presets?.length ? c.presets : Array.from({ length: 100 }, (_, i) => i + 1);
+  track.innerHTML = blocks.map((b, i) => b.type === 'move'
+    ? `<div class="tl-block move${run && run.idx === i && run.state !== 'stopped' ? ' now' : ''}" draggable="true" data-i="${i}"><h4>Go to preset <button class="x" data-del title="Remove this block" aria-label="Remove">×</button></h4>
+        <label>Preset <select data-k="preset">${[...new Set([...list, +b.preset])].sort((x, y) => x - y).map(n => `<option value="${n}" ${n === +b.preset ? 'selected' : ''}>${n}${c.presets && !c.presets.includes(n) ? ' (empty)' : ''}</option>`).join('')}</select></label>
+        <label>In <input type="number" min="1" max="99" data-k="secs" value="${tlSecs(b)}"> s</label></div>`
+    : `<div class="tl-block wait${run && run.idx === i && run.state !== 'stopped' ? ' now' : ''}" draggable="true" data-i="${i}"><h4>Wait <button class="x" data-del title="Remove this block" aria-label="Remove">×</button></h4>
+        <label>For <input type="number" min="1" max="3600" data-k="secs" value="${tlSecs(b)}"> s</label></div>`).join('');
+  const set = (i, k, v) => { const bl = tlBlocks(c.ip); bl[i] = { ...bl[i], [k]: v }; tlSave(c.ip, bl); tlTotal(); };
+  $$('.tl-block', track).forEach(el => {
+    const i = +el.dataset.i;
+    $('[data-del]', el).onclick = () => { const bl = tlBlocks(c.ip); bl.splice(i, 1); tlSave(c.ip, bl); tlRender(); };
+    $$('[data-k]', el).forEach(f => f.onchange = () => { if (f.dataset.k === 'secs') f.value = tlSecs({ type: el.classList.contains('move') ? 'move' : 'wait', secs: f.value }); set(i, f.dataset.k, +f.value); });
+    $$('input,select,button', el).forEach(f => f.addEventListener('mousedown', e => e.stopPropagation()));
+    el.ondragstart = e => { tl.drag = i; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); };
+    el.ondragend = () => { el.classList.remove('dragging'); $$('.tl-block', track).forEach(x => x.classList.remove('over')); };
+    el.ondragover = e => { e.preventDefault(); $$('.tl-block', track).forEach(x => x.classList.toggle('over', x === el)); };
+    el.ondrop = e => { e.preventDefault(); tlMove(c.ip, tl.drag, i); };
+  });
+  tlTotal(); tlUi();
+}
+// Move a block to the place of another one (drag and drop)
+function tlMove(ip, from, to) {
+  if (from == null || from === to) return;
+  const bl = tlBlocks(ip); const [b] = bl.splice(from, 1); bl.splice(to, 0, b); tlSave(ip, bl);
+  const run = tl.runs.get(ip); if (run && run.state !== 'stopped') run.idx = bl.indexOf(run.blocks[run.idx]); // keep pointing at the running block
+  tlRender();
+}
+function tlTotal() {
+  const c = tlCam(); if (!c) return;
+  const bl = tlBlocks(c.ip), moves = bl.filter(b => b.type === 'move').length, sum = bl.reduce((s, b) => s + tlSecs(b), 0);
+  $('#tlTotal').textContent = bl.length ? `One run: ${tlFmt(sum)} (${moves} move${moves === 1 ? '' : 's'}, ${bl.length - moves} wait${bl.length - moves === 1 ? '' : 's'})${$('#tlLoop').classList.contains('on') ? ', then it starts again until you press Stop' : ''}` : '';
+}
+$('#tlAddMove').onclick = () => { const c = tlCam(); if (!c) return info('Choose a camera first', 'Add cameras on the Cameras page first.'); const bl = tlBlocks(c.ip); const last = [...bl].reverse().find(b => b.type === 'move'); const list = c.presets?.length ? c.presets : [1, 2]; const next = list.find(n => n !== +last?.preset) ?? list[0]; bl.push({ type: 'move', preset: next, secs: 10 }); tlSave(c.ip, bl); tlRender(); };
+$('#tlAddWait').onclick = () => { const c = tlCam(); if (!c) return info('Choose a camera first', 'Add cameras on the Cameras page first.'); const bl = tlBlocks(c.ip); bl.push({ type: 'wait', secs: 5 }); tlSave(c.ip, bl); tlRender(); };
+$('#tlLoop').onclick = () => { const on = !$('#tlLoop').classList.contains('on'); $('#tlLoop').classList.toggle('on', on); $('#tlLoop').setAttribute('aria-pressed', String(on)); store.set('tlLoop', on); const r = tlCam() && tl.runs.get(tlCam().ip); if (r) r.loop = on; tlTotal(); };
+{ const on = !!store.get('tlLoop', false); $('#tlLoop').classList.toggle('on', on); $('#tlLoop').setAttribute('aria-pressed', String(on)); }
+function tlUi() {
+  const c = tlCam(), run = c && tl.runs.get(c.ip), st = run?.state || 'stopped';
+  $('#tlStart').textContent = st === 'paused' ? 'Go on' : 'Start';
+  $('#tlStart').disabled = !c || st === 'running' || !tlBlocks(c.ip).length;
+  $('#tlPause').disabled = st !== 'running'; $('#tlStop').disabled = st === 'stopped';
+  $('#tlStatus').textContent = run?.msg || '';
+  $('#tlProg').style.width = run && st !== 'stopped' ? `${Math.round(run.frac * 100)}%` : '0%';
+  $$('#tlTrack .tl-block').forEach(el => el.classList.toggle('now', !!run && st !== 'stopped' && +el.dataset.i === run.idx));
+}
+const tlSay = (run, msg) => { run.msg = msg; if (tlCam()?.ip === run.cam.ip) tlUi(); };
+async function tlCmd(cam, type, cmd) { const [r] = await batch(cam, [{ type, cmd }], { delayMs: 0, timeout: 2 }).catch(() => [null]); return r; }
+async function tlWhere(cam) {
+  const [a, z] = await batch(cam, [{ type: 'ptz', cmd: '#APC' }, { type: 'ptz', cmd: '#GZ' }], { delayMs: 0, timeout: 2 }).catch(() => []);
+  const m = /^aPC([0-9A-F]{4})([0-9A-F]{4})/i.exec(a?.body || ''), n = /^gz([0-9A-F]{3})/i.exec(z?.body || '');
+  return m ? { p: parseInt(m[1], 16), t: parseInt(m[2], 16), z: n ? parseInt(n[1], 16) : null } : null;
+}
+const tlMoved = (a, b) => !!a && !!b && (Math.abs(a.p - b.p) > TL_TOL.pt || Math.abs(a.t - b.t) > TL_TOL.pt || (a.z != null && b.z != null && Math.abs(a.z - b.z) > TL_TOL.z));
+// Preset speed: remember the camera's own setting, set Time while running, put it back afterwards
+async function tlSpeedSave(run) {
+  if (run.speed) return;
+  const u = await tlCmd(run.cam, 'cam', 'QSJ:29'), v = await tlCmd(run.cam, 'ptz', '#UPVS');
+  run.speed = { unit: /OSJ:29:(\d)/i.exec(u?.body || '')?.[1] ?? null, upvs: (x => x ? x.padStart(3, '0') : null)(/^uPVS([0-9A-F]{1,3})\s*$/i.exec(v?.body || '')?.[1]) };
+}
+async function tlSpeedBack(run) {
+  if (!run.speed) return;
+  if (run.speed.unit != null) await tlCmd(run.cam, 'cam', 'OSJ:29:' + run.speed.unit);
+  if (run.speed.upvs != null) await tlCmd(run.cam, 'ptz', '#UPVS' + run.speed.upvs);
+  run.speed = null;
+}
+$('#tlStart').onclick = async () => {
+  const c = tlCam(); if (!c || !tlBlocks(c.ip).length) return;
+  let run = tl.runs.get(c.ip);
+  if (run?.state === 'paused') { run.state = 'running'; run.wake?.(); tlUi(); return; }
+  if (!tlBlocks(c.ip).some(b => b.type === 'move')) return info('Add a move first', 'A timeline needs at least one Go to preset block.');
+  run = { cam: c, state: 'running', idx: 0, frac: 0, loop: $('#tlLoop').classList.contains('on'), blocks: tlBlocks(c.ip), learned: {}, msg: '' };
+  tl.runs.set(c.ip, run); tlUi(); log(`${c.ip}: timeline started (${run.blocks.length} blocks${run.loop ? ', loop' : ''})`);
+  tlRun(run);
+};
+$('#tlPause').onclick = () => { const c = tlCam(), run = c && tl.runs.get(c.ip); if (run?.state === 'running') { run.state = 'paused'; run.why = 'user'; tlSay(run, 'Paused. A move that was under way finishes first.'); } };
+$('#tlStop').onclick = () => { const c = tlCam(), run = c && tl.runs.get(c.ip); if (run) { run.state = 'stopped'; run.wake?.(); tlUi(); } };
+// Waits ms, but wakes early on Stop; returns false when the timeline stopped or paused
+async function tlSleep(run, ms, watch) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (run.state !== 'running') return false;
+    await new Promise(r => { run.wake = r; setTimeout(r, Math.min(600, end - Date.now())); }); run.wake = null;
+    if (watch && run.state === 'running' && await watch()) return false;
+  }
+  return run.state === 'running';
+}
+async function tlHold(run) { // paused: give the camera back, wait for Go on or Stop
+  await tlSpeedBack(run);
+  while (run.state === 'paused') await new Promise(r => { run.wake = r; setTimeout(r, 500); });
+  run.wake = null;
+  return run.state === 'running';
+}
+function tlTakeover(run, why) {
+  run.state = 'paused'; run.why = 'takeover';
+  tlSay(run, `Paused: ${why}. Choose Go on to continue with this block.`);
+  log(`${run.cam.ip}: timeline paused, ${why}`, 'WARN');
+  toast(`${camName(run.cam)}: timeline paused, someone else moved the camera`);
+}
+async function tlRun(run) {
+  const cam = run.cam;
+  try {
+    for (; ;) {
+      run.blocks = tlBlocks(cam.ip); // changes made while it runs count from the next block
+      if (run.idx >= run.blocks.length) { if (!run.loop) break; run.idx = 0; continue; }
+      if (run.state === 'paused' && !await tlHold(run)) break;
+      if (run.state !== 'running') break;
+      const b = run.blocks[run.idx], secs = tlSecs(b), t0 = Date.now();
+      const tick = () => { run.frac = Math.min(1, (Date.now() - t0) / (secs * 1000)); if (tlCam()?.ip === cam.ip) tlUi(); };
+      if (b.type === 'wait') {
+        tlSay(run, `Waiting ${secs} s (block ${run.idx + 1} of ${run.blocks.length})`);
+        const here = await tlWhere(cam);
+        const ok = await tlSleep(run, secs * 1000, async () => { tick(); const now = await tlWhere(cam); if (tlMoved(here, now)) { tlTakeover(run, 'the camera moved during a wait (RP panel or joystick?)'); return true; } return false; });
+        if (!ok) { if (run.state === 'paused') continue; break; }
+      } else {
+        await tlSpeedSave(run);
+        await tlCmd(cam, 'cam', 'OSJ:29:1');
+        await tlCmd(cam, 'ptz', '#UPVS' + secs.toString(16).toUpperCase().padStart(3, '0'));
+        const r = await tlCmd(cam, 'ptz', '#R' + pad2(+b.preset - 1));
+        if (!r?.ok || isErr(r.body) || /^rER/i.test(r.body || '')) { run.state = 'paused'; run.why = 'error'; tlSay(run, `Preset ${b.preset} could not be recalled (${r?.status === 401 ? 'login required or wrong password' : r?.body || r?.error || 'no answer'}). Paused.`); continue; }
+        tlSay(run, `Going to preset ${b.preset} in ${secs} s (block ${run.idx + 1} of ${run.blocks.length})`);
+        const mine = pad2(+b.preset - 1);
+        const ok = await tlSleep(run, secs * 1000, async () => { tick(); const s = await tlCmd(cam, 'ptz', '#S'); const m = /^s(\d{2})/i.exec(s?.body || ''); if (m && m[1] !== mine) { tlTakeover(run, `another preset (${+m[1] + 1}) was recalled`); return true; } return false; });
+        if (!ok) { if (run.state === 'paused') continue; break; }
+        // arrived? wait until it stands still (at most 5 s more), then compare with where this preset was last time
+        let a = await tlWhere(cam), still = false;
+        for (let k = 0; k < 10 && run.state === 'running'; k++) { await sleep(500); const n = await tlWhere(cam); if (a && n && !tlMoved(a, n) && a.p === n.p && a.t === n.t) { still = true; a = n; break; } a = n; }
+        if (run.state !== 'running') { if (run.state === 'paused') continue; break; }
+        if (!still) { tlTakeover(run, 'the camera was still moving after the move time (joystick?)'); continue; }
+        const was = run.learned[b.preset];
+        if (was && tlMoved(was, a)) { tlTakeover(run, `the camera did not end at preset ${b.preset} (moved by someone else?)`); continue; }
+        if (a) run.learned[b.preset] = a;
+      }
+      run.idx++; run.frac = 0;
+    }
+  } catch (e) { tlSay(run, 'Stopped: ' + e.message); log(`${cam.ip}: timeline stopped: ${e.message}`, 'ERROR'); }
+  await tlSpeedBack(run).catch(() => { });
+  const done = run.state === 'running';
+  run.state = 'stopped'; run.frac = 0;
+  tlSay(run, done ? 'Done.' : 'Stopped. The preset speed is back as it was.');
+  log(`${cam.ip}: timeline ${done ? 'done' : 'stopped'}`);
+  tlRender();
+}
+window.addEventListener('beforeunload', () => { for (const run of tl.runs.values()) if (run.state !== 'stopped') { run.state = 'stopped'; tlSpeedBack(run); } });

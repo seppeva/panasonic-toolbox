@@ -63,12 +63,12 @@ td:first-child{color:var(--text)}
     <h1>User guide</h1>
     <p class="sub">Find, control, back up and set up your Panasonic PTZ cameras and AW-RP150 remotes, from one app on your Mac or PC.</p>
     <ul class="toc">
-      <li><span>1</span><a href="#s1">Getting started</a></li><li><span>2</span><a href="#s2">The basics</a></li><li><span>3</span><a href="#s3">Cameras</a></li><li><span>4</span><a href="#s4">Live</a></li>
-      <li><span>5</span><a href="#s5">Engineering</a></li><li><span>6</span><a href="#s6">Back up</a></li><li><span>7</span><a href="#s7">Restore</a></li><li><span>8</span><a href="#s8">Shows</a></li>
-      <li><span>9</span><a href="#s9">Parameters</a></li><li><span>10</span><a href="#s10">RP150 assignment</a></li><li><span>11</span><a href="#s11">Troubleshooting</a></li><li><span>12</span><a href="#s12">Contact</a></li>
+      <li><span>1</span><a href="#s1">Getting started</a></li><li><span>2</span><a href="#s2">The basics</a></li><li><span>3</span><a href="#s3">Cameras</a></li><li><span>4</span><a href="#s4">Live</a></li><li><span>5</span><a href="#s5">Timeline</a></li>
+      <li><span>6</span><a href="#s6">Engineering</a></li><li><span>7</span><a href="#s7">Back up</a></li><li><span>8</span><a href="#s8">Restore</a></li><li><span>9</span><a href="#s9">Shows</a></li>
+      <li><span>10</span><a href="#s10">Parameters</a></li><li><span>11</span><a href="#s11">RP150 assignment</a></li><li><span>12</span><a href="#s12">Troubleshooting</a></li><li><span>13</span><a href="#s13">Contact</a></li>
     </ul>
   </div>
-  <div class="meta">Version 2.49 · December 2026 · seppeva.github.io/panasonic-toolbox</div>
+  <div class="meta">Version 2.50 · December 2026 · seppeva.github.io/panasonic-toolbox</div>
 </section>
 
 <section class="page">
@@ -148,9 +148,22 @@ td:first-child{color:var(--text)}
   <p><b>Keyboard:</b> arrow keys pan and tilt, + and − zoom, 1 to 9 recall presets. Fold a block you don't need by clicking its title. No picture? Switch on JPEG streaming in the camera (Video over IP).</p>
   <div class="foot"><span>Panasonic Toolbox · User guide</span><span>5</span></div>
 </section>
+<section class="page">
+  <h2 id="s5"><span class="n">5</span>Timeline</h2>
+  <p class="lead">Let one camera move by itself: from preset to preset in the time you choose, with waits in between.</p>
+  <img class="shot" src="assets/guide/timeline.png">
+  <ol>
+    <li>Choose the camera. The app reads which presets it holds; store presets on the Live page first.</li>
+    <li>Add blocks: <span class="btn">+ Go to preset</span> (which preset, and in how many seconds the camera gets there: 1 to 99) and <span class="btn">+ Wait</span> (seconds). Any preset can go in, as often as you like.</li>
+    <li>Drag a block to change the order; × removes it. The total time of one run is shown under the buttons.</li>
+    <li><span class="btn">Start</span> runs the blocks once; with <span class="btn">Loop</span> on it starts again after the last block until you press <span class="btn">Stop</span>. <span class="btn">Pause</span> waits after the current move; <span class="btn">Go on</span> continues.</li>
+  </ol>
+  <p>While it runs, the camera's preset speed is set to time; Pause and Stop put the old setting back. <b>If someone else takes over</b> (an RP panel recalls a preset or moves the joystick), the timeline pauses by itself and says why; <span class="btn">Go on</span> continues with that block. Tally is not touched. The timeline is saved per camera; keep the app open while it runs.</p>
+  <div class="foot"><span>Panasonic Toolbox · User guide</span><span>6</span></div>
+</section>
 
 <section class="page">
-  <h2 id="s5"><span class="n">5</span>Engineering</h2>
+  <h2 id="s6"><span class="n">6</span>Engineering</h2>
   <p class="lead">Changes settings on many cameras in one go and shows the result per camera at the bottom of the page.</p>
   <img class="shot" src="assets/guide/engineering.png" style="max-height:62mm;object-fit:cover;object-position:bottom">
   <p>At the top, select the cameras (Select all and the zones help). Every setting is in one place:</p>
@@ -165,11 +178,11 @@ td:first-child{color:var(--text)}
     <li><span class="btn p">Apply to the selected cameras</span>. Only what differs is sent; every value is read back afterwards.</li>
     <li><span class="btn">Save as engineering file</span> keeps the form as the engineering file, to put on cameras from the Restore page and to back up.</li>
   </ol>
-  <div class="foot"><span>Panasonic Toolbox · User guide</span><span>6</span></div>
+  <div class="foot"><span>Panasonic Toolbox · User guide</span><span>7</span></div>
 </section>
 
 <section class="page">
-  <h2 id="s6"><span class="n">6</span>Back up</h2>
+  <h2 id="s7"><span class="n">7</span>Back up</h2>
   <p class="lead">Saves how your cameras look and are set up, in files you can keep, share and put back.</p>
   <img class="shot" src="assets/guide/backup.png">
   <table>
@@ -179,11 +192,11 @@ td:first-child{color:var(--text)}
     <tr><td>Engineering file</td><td>The system setup (format, OSD mix, tally, pan/tilt, presets, fans, IP video). No white balance per scene: that is in the scene files.</td></tr>
   </table>
   <p>Select the cameras, choose what to back up, check the file name and click <span class="btn p">Back up</span>. The files go to your project folder; several cameras can go into one ZIP.</p>
-  <div class="foot"><span>Panasonic Toolbox · User guide</span><span>7</span></div>
+  <div class="foot"><span>Panasonic Toolbox · User guide</span><span>8</span></div>
 </section>
 
 <section class="page">
-  <h2 id="s7"><span class="n">7</span>Restore</h2>
+  <h2 id="s8"><span class="n">8</span>Restore</h2>
   <p class="lead">Puts a back-up back on the same or other cameras.</p>
   <img class="shot" src="assets/guide/restore.png" style="max-height:105mm;object-fit:cover;object-position:top">
   <h3>Restore</h3>
@@ -197,22 +210,22 @@ td:first-child{color:var(--text)}
   <p>The <b>Standard scene files</b> block starts with the cameras: tick them, use <b>Select all</b>, or click a zone. <span class="btn">Restore standard scene files…</span> then puts the <b>standard scene files</b> on scenes 1 to 4 (for now AW-UE150, UE155 and HE145): their shading (gain, detail, matrix, gamma, white balance…) is the same again on every camera. The engineering and operator settings stay as they are. It runs like a restore: what changes first, a back-up, and a check afterwards.</p>
   <p>The <b>engineering file</b> saved on the Engineering page is in the file list as well: <b>Add to the list</b> adds a row, then choose the cameras like for any other file.</p>
   <div class="tip">Shutter values depend on the frequency. A scene file from a camera at 50 Hz put on a camera at 59.94 Hz gets the nearest shutter value; the result explains it.</div>
-  <div class="foot"><span>Panasonic Toolbox · User guide</span><span>8</span></div>
+  <div class="foot"><span>Panasonic Toolbox · User guide</span><span>9</span></div>
 </section>
 
 <section class="page">
-  <h2 id="s8"><span class="n">8</span>Shows</h2>
+  <h2 id="s9"><span class="n">9</span>Shows</h2>
   <p class="lead">Puts a whole setup on all cameras with one click, for example "Concert" or "Talk show".</p>
   <img class="shot" src="assets/guide/shows.png">
   <ul>
     <li><b>Saved shows</b> lists your shows. <span class="btn">Recall</span>: every camera gets its own files, the engineering file first, with a back-up before. × deletes a show (the cameras are not changed). Every show is also a .pshow file with all its files inside: open it on another computer with <span class="btn">Open files…</span>.</li>
     <li><b>Make or edit a show</b>: <span class="btn">New show from cameras…</span> saves the scenes (and operator files) of the cameras as they are now. Without cameras, <span class="btn">Open files…</span> or <span class="btn">Edit show…</span> fills the grid: rows are cameras, columns are scenes, the operator file and the engineering file. An opened file goes by itself to the camera it came from; change any cell if you want. <span class="btn">Clear</span> empties the block.</li>
   </ul>
-  <div class="foot"><span>Panasonic Toolbox · User guide</span><span>9</span></div>
+  <div class="foot"><span>Panasonic Toolbox · User guide</span><span>10</span></div>
 </section>
 
 <section class="page">
-  <h2 id="s9"><span class="n">9</span>Parameters</h2>
+  <h2 id="s10"><span class="n">10</span>Parameters</h2>
   <p class="lead">A library of all REST commands, per model, for Bitfocus Companion and other software.</p>
   <img class="shot" src="assets/guide/parameters.png" style="max-height:95mm;object-fit:cover;object-position:top">
   <ul>
@@ -222,7 +235,7 @@ td:first-child{color:var(--text)}
     <li><b>Scene file, Operator file and Engineering file contents</b>: every setting with its command, query and values; save as CSV.</li>
   </ul>
 
-  <h2 id="s10" style="margin-top:6mm"><span class="n">10</span>RP150 assignment</h2>
+  <h2 id="s11" style="margin-top:6mm"><span class="n">11</span>RP150 assignment</h2>
   <p class="lead">Assigns cameras to the CAM buttons of an AW-RP150 in one go. Experimental.</p>
   <ol>
     <li>On the RP150 with an SD card: SYSTEM › CONNECT SETTING › DATA SAVE › YES.</li>
@@ -230,11 +243,11 @@ td:first-child{color:var(--text)}
     <li>Fill in which camera IP goes to which CAM; <b>Take found cameras</b> fills it from your list.</li>
     <li><b>Save new Network.s15</b>, copy it to the same folder on the card, then DATA LOAD › YES+NW on the RP150.</li>
   </ol>
-  <div class="foot"><span>Panasonic Toolbox · User guide</span><span>10</span></div>
+  <div class="foot"><span>Panasonic Toolbox · User guide</span><span>11</span></div>
 </section>
 
 <section class="page">
-  <h2 id="s11"><span class="n">11</span>Troubleshooting</h2>
+  <h2 id="s12"><span class="n">12</span>Troubleshooting</h2>
   <table>
     <tr><th style="width:62mm">Problem</th><th>What to do</th></tr>
     <tr><td>Mac finds no cameras, or "No route to host" while ping works</td><td>System Settings › Privacy &amp; Security › Local Network: switch Panasonic Toolbox on, then quit and reopen the app</td></tr>
@@ -252,9 +265,9 @@ td:first-child{color:var(--text)}
   <p>Quit the app and run in Terminal. Projects, cameras, shows and settings are cleared; back-up files stay in Downloads.</p>
   <p><code>rm -rf ~/Library/Application\ Support/Panasonic\ Toolbox ~/Library/WebKit/be.seppevanaken.panasonicscene ~/Library/Caches/be.seppevanaken.panasonicscene</code></p>
 
-  <h2 id="s12" style="margin-top:8mm"><span class="n">12</span>Contact</h2>
+  <h2 id="s13" style="margin-top:8mm"><span class="n">13</span>Contact</h2>
   <div class="card"><p style="margin:0">Questions or a problem? Mail <b>seppe@vanaken.be</b>, or use the mail link in Settings › About.<br>Website and downloads: <b>seppeva.github.io/panasonic-toolbox</b></p></div>
   <p class="muted" style="font-size:8.5pt;margin-top:6mm">Panasonic is a trademark of Panasonic Holdings Corporation. Panasonic Toolbox is not made by Panasonic.</p>
-  <div class="foot"><span>Panasonic Toolbox · User guide</span><span>11</span></div>
+  <div class="foot"><span>Panasonic Toolbox · User guide</span><span>12</span></div>
 </section>
 </body></html>

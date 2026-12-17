@@ -585,3 +585,23 @@ body:not(.expert) #camTable th:nth-child(7),body:not(.expert) #camTable td:nth-c
 /* Parameters: commands the chosen camera does not know */
 #cmdTable tr.nosup .fn>div:first-child{opacity:.55}
 #cmdTable tr.nosup [data-act=send]{opacity:.45}
+
+/* Timeline */
+.tl-track{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;min-height:96px;margin:12px 0 8px;padding:10px;border:1px dashed var(--rule);border-radius:10px;background:var(--bg)}
+.tl-track:empty::before{content:"Add a block: + Go to preset or + Wait";color:var(--muted);align-self:center;margin:auto}
+.tl-block{position:relative;display:flex;flex-direction:column;gap:6px;min-width:150px;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--raised);cursor:grab;user-select:none}
+.tl-block.move{border-left:4px solid var(--accent)}
+.tl-block.wait{border-left:4px solid var(--muted)}
+.tl-block.now{outline:2px solid var(--accent);outline-offset:1px}
+.tl-block.dragging{opacity:.4}
+.tl-block.over{box-shadow:-4px 0 0 var(--accent)}
+.tl-block h4{margin:0;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tl-block .x{background:none;border:0;color:var(--muted);height:20px;width:20px;padding:0;cursor:pointer;font-size:15px;line-height:1}
+.tl-block .x:hover{color:var(--text)}
+.tl-block label{display:flex;flex-direction:row;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin:0}
+.tl-block select,.tl-block input{height:28px;font-size:13px}
+.tl-block input[type=number]{width:64px}
+.tl-bar{height:4px;border-radius:2px;background:var(--rule);overflow:hidden}
+.tl-bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s linear}
+.tl-ctl{margin-top:10px}
+.tl-total{margin:12px 0 4px;font-weight:600}

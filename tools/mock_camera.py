@@ -3,7 +3,7 @@
 Gebruik: python3 mock_camera.py 127.0.0.11 8080 AW-UE150 "CAM 1"
 Leest catalog.js om te weten welke scène-commando's het model kent.
 """
-import json, os, re, sys, threading
+import json, os, re, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -66,6 +66,62 @@ def factory_reset():
     extra = {}
     MENU["initialized"] += 1
 
+# Pan/tilt/zoom positions and presets, so a timeline can be tried: #R moves to a preset in the preset time
+# (Preset Speed Unit = Time: #UPVS in seconds, hex), #APC/#GZ read where the camera is, #S the last recalled preset,
+# #PE00-#PE02 which presets exist. #APCppppttt sets a position at once, like someone with an RP panel.
+POS = {"p": 0x8000, "t": 0x8000, "z": 0x555, "move": None, "last": None, "unit": "0"}
+PRESETS = {i: (0x8000 + (i - 4) * 0x0800, 0x8000 + ((i % 3) - 1) * 0x0400, 0x555 + i * 0x60) for i in range(1, 7)}
+
+
+def ptz_now():
+    m = POS["move"]
+    if m:
+        f = min(1.0, (time.time() - m["t0"]) / m["dur"]) if m["dur"] > 0 else 1.0
+        for k, a, b in (("p", m["a"][0], m["b"][0]), ("t", m["a"][1], m["b"][1]), ("z", m["a"][2], m["b"][2])):
+            POS[k] = int(a + (b - a) * f)
+        if f >= 1.0:
+            POS["move"] = None
+    return POS["p"], POS["t"], POS["z"]
+
+
+def ptz_cmd(c):
+    m = re.match(r"#R(\d{2})$", c)
+    if m:
+        n = int(m.group(1)) + 1
+        if n not in PRESETS:
+            return "rER" + m.group(1)
+        ptz_now()
+        try:
+            secs = int(extra.get("#UPVS", "0"), 16) if POS["unit"] == "1" else 0
+        except ValueError:
+            secs = 0
+        POS["move"] = {"a": (POS["p"], POS["t"], POS["z"]), "b": PRESETS[n], "t0": time.time(), "dur": secs if secs > 0 else 2.0}
+        POS["last"] = int(m.group(1))
+        return "s" + m.group(1)
+    m = re.match(r"#M(\d{2})$", c)
+    if m:
+        PRESETS[int(m.group(1)) + 1] = ptz_now(); return "s" + m.group(1)
+    m = re.match(r"#C(\d{2})$", c)
+    if m:
+        PRESETS.pop(int(m.group(1)) + 1, None); return "s" + m.group(1)
+    if c == "#S":
+        return "s" + ("%02d" % POS["last"] if POS["last"] is not None else "--")
+    if c == "#APC":
+        p, t, _ = ptz_now(); return "aPC%04X%04X" % (p, t)
+    if c == "#GZ":
+        return "gz%03X" % ptz_now()[2]
+    m = re.match(r"#APC([0-9A-F]{4})([0-9A-F]{4})$", c)
+    if m:
+        POS["move"] = None; POS["p"], POS["t"] = int(m.group(1), 16), int(m.group(2), 16); return "aPC" + m.group(1) + m.group(2)
+    m = re.match(r"#PE0([0-2])$", c)
+    if m:
+        blk = int(m.group(1)); bits = 0
+        for n in PRESETS:
+            if blk * 40 < n <= blk * 40 + 40:
+                bits |= 1 << (n - 1 - blk * 40)
+        return "pE0%d%010X" % (blk, bits)
+    return None
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
@@ -122,6 +178,9 @@ class H(BaseHTTPRequestHandler):
                 if m: cur["ins"] = m.group(1); return "iNS" + m.group(1)
                 m = re.match(r"#DA([01])$", c)
                 if m: cur["tallyR"] = m.group(1); return "dA" + m.group(1)
+                r = ptz_cmd(c)
+                if r is not None:
+                    return r
                 m = re.match(r"#(PTS)(\d{4})$|#([ZFI])(\d{2})$|#([RM])(\d{2})$|#O([01])$|#D([13])([01])$", c)
                 if m: return c[1:].lower()
                 if c == "#D6": return "d6" + st["#D6"]
@@ -132,6 +191,9 @@ class H(BaseHTTPRequestHandler):
                     if c.startswith(k): extra[k] = c[len(k):]; return k[1:].lower() + c[len(k):]
                 return "eR1"
             if c == "QID": return "OID:" + MODEL
+            if c == "QSJ:29": return "OSJ:29:" + POS["unit"]
+            m = re.match(r"OSJ:29:([01])$", c)
+            if m: POS["unit"] = m.group(1); return c
             # camera menu (OSD): open/close, arrows (1 or A steps), enter, cancel
             if re.match(r"DUS:[01]$", c):
                 cur["menu"] = c[-1]; MENU.update(page="top", pos=0); return c
