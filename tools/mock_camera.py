@@ -29,7 +29,42 @@ def default(p, scene):
     return str(scene % 2)
 
 scenes = {s: {c: default(p, s) for c, p in params.items()} for s in range(1, NSCENE + 1)}
+START_SCENES = {n: dict(sc) for n, sc in scenes.items()}  # for Initialize in the camera menu
 cur = {"scene": 1, "store": {}}
+
+# Camera menu model of an AW-UE150 (operating manual): Top Menu = Camera, System, Output, Pan/Tilt, Preset,
+# Maintenance; Maintenance = Firmware Version, IP Network, Initialize, Hour Meter, HDMI Status, Error Status,
+# Return; Initialize asks CANCEL / O.K. Choosing O.K. puts every scene and operator setting back to the start values.
+MENU = {"page": "top", "pos": 0, "initialized": 0}
+MENU_SIZE = {"top": 6, "maint": 7, "confirm": 2}
+
+
+def menu_key(c):
+    page, pos = MENU["page"], MENU["pos"]
+    if c[:3] in ("DUP", "DLT"):
+        MENU["pos"] = max(0, pos - 1)
+    elif c[:3] in ("DDW", "DRT"):
+        MENU["pos"] = min(MENU_SIZE[page] - 1, pos + 1)
+    elif c == "DPG:1":
+        MENU.update(page={"top": "top", "maint": "top", "confirm": "maint"}[page], pos=0)
+    elif c == "DIT:1":
+        if page == "top" and pos == 5:
+            MENU.update(page="maint", pos=0)
+        elif page == "maint" and pos == 2:
+            MENU.update(page="confirm", pos=0)
+        elif page == "confirm":
+            if pos == 1:
+                factory_reset()
+            MENU.update(page="maint", pos=2)
+    last["menu"] = f"{MENU['page']}:{MENU['pos']}"
+
+
+def factory_reset():
+    global extra
+    for n, sc in START_SCENES.items():
+        scenes[n].clear(); scenes[n].update(sc)
+    extra = {}
+    MENU["initialized"] += 1
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -98,10 +133,15 @@ class H(BaseHTTPRequestHandler):
                 return "eR1"
             if c == "QID": return "OID:" + MODEL
             # camera menu (OSD): open/close, arrows (1 or A steps), enter, cancel
-            if re.match(r"DUS:[01]$", c): cur["menu"] = c[-1]; return c
+            if re.match(r"DUS:[01]$", c):
+                cur["menu"] = c[-1]; MENU.update(page="top", pos=0); return c
             if c == "QUS": return "DUS:" + cur.get("menu", "0")
+            if c == "QMOCKMENU": return json.dumps(MENU)  # test hook: where the menu cursor is
             if re.match(r"D(UP|DW|LT|RT):[1A]$", c) or c in ("DIT:1", "DPG:1"):
-                return c if cur.get("menu") == "1" else "ER2:" + c[:3]
+                if cur.get("menu") != "1":
+                    return "ER2:" + c[:3]
+                menu_key(c)
+                return c
             if c == "QSF": return f"OSF:{cur['scene'] - 1}"
             m = re.match(r"XSF:(\d)$", c)
             if m:

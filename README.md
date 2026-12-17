@@ -44,7 +44,7 @@ Exports, imports, saving an edited show, opening a project file and closing a pr
 | `installer/windows.iss` | Inno Setup script for the Windows installer |
 | `.github/workflows/release.yml` | Builds the Mac and Windows versions and publishes a GitHub Release |
 | `tools/` | Mock camera for testing and the generators for `catalog.js` and `commands.js` |
-| `privacy.html`, `SECURITY.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md` | Privacy statement, security, license (MIT) and open source components |
+| `privacy.html`, `SECURITY.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md` | Privacy statement, security, license (MIT with the Commons Clause: free to use, change and share, not to sell) and open source components |
 
 ## How it works
 
@@ -139,3 +139,7 @@ Other models, such as the AW-HE130 and AW-UE70, get every scene setting they sup
 
 ---
 Not affiliated with Panasonic. Use at your own risk and don't test on a camera that is on air.
+
+## License
+
+Panasonic Toolbox is free and its source code is public. It is licensed under the MIT License with the Commons Clause (see `LICENSE`): you may use it, also at work, read and change the code and share it, but you may not sell it or a paid product or service that is mostly this app. Versions up to 2.48.0 were released under the MIT License alone. The components it includes keep their own licenses (`THIRD_PARTY_NOTICES.md`).

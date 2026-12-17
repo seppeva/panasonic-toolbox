@@ -2,7 +2,7 @@
 
 Run in the build after the dependencies are installed:  python tools/collect_licenses.py
 The folder is bundled by app/panasonic_scene.spec, so the licenses of Python, pywebview, PyObjC/pythonnet and
-the other bundled packages are inside every copy of the app, next to the app's own MIT license.
+the other bundled packages are inside every copy of the app, next to the app's own license.
 """
 import importlib.metadata as md
 import os

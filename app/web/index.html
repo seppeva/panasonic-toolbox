@@ -20,8 +20,8 @@
     <button role="tab" data-tab="cams" class="active"><svg viewBox="0 0 20 20"><rect x="2.5" y="5" width="11" height="10" rx="2"/><path d="M13.5 9l4-2.5v7l-4-2.5"/></svg><span>Cameras</span></button>
     <button role="tab" data-tab="live"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3"/><circle cx="15.5" cy="4.5" r="1.2" fill="currentColor" stroke="none"/></svg><span>Live</span></button>
     <button role="tab" data-tab="eng"><svg viewBox="0 0 20 20"><path d="M4 4.5h12M4 10h12M4 15.5h12"/><circle cx="7.5" cy="4.5" r="1.8"/><circle cx="12.5" cy="10" r="1.8"/><circle cx="6.5" cy="15.5" r="1.8"/></svg><span>Engineering</span></button>
-    <button role="tab" data-tab="export"><svg viewBox="0 0 20 20"><path d="M10 13V3M6 7l4-4 4 4"/><path d="M3.5 12v4.5h13V12"/></svg><span>Back up</span></button>
-    <button role="tab" data-tab="import"><svg viewBox="0 0 20 20"><path d="M10 3v10M6 9l4 4 4-4"/><path d="M3.5 12v4.5h13V12"/></svg><span>Restore</span></button>
+    <button role="tab" data-tab="export"><svg viewBox="0 0 20 20"><path d="M10 3v10M6 9l4 4 4-4"/><path d="M3.5 12v4.5h13V12"/></svg><span>Back up</span></button>
+    <button role="tab" data-tab="import"><svg viewBox="0 0 20 20"><path d="M10 13V3M6 7l4-4 4 4"/><path d="M3.5 12v4.5h13V12"/></svg><span>Restore</span></button>
     <button role="tab" data-tab="shows"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 7.5l4.5 2.5L8 12.5z"/></svg><span>Shows</span></button>
     <button role="tab" data-tab="params"><svg viewBox="0 0 20 20"><path d="M4 5h12M4 10h12M4 15h8"/></svg><span>Parameters</span></button>
     <button role="tab" data-tab="rp150"><svg viewBox="0 0 20 20"><rect x="2.5" y="4.5" width="15" height="11" rx="1.5"/><path d="M5.5 8h2M9 8h2M12.5 8h2M5.5 11.5h9"/></svg><span>RP150 assignment</span></button>
@@ -147,7 +147,7 @@
     <div id="srcList"></div>
   </div>
   <div class="card" id="engInitCard">
-    <div class="row between wrap"><h2>Initialize</h2><button id="iniBtn" title="Put the standard scene files on scenes 1 to 4 of the chosen cameras">Initialize…</button></div>
+    <div class="row between wrap"><h2>Standard scene files</h2><button id="iniBtn" title="Put the standard scene files on scenes 1 to 4 of the chosen cameras">Restore standard scene files…</button></div>
     <p class="hint">Puts the standard shading (gain, detail, matrix, gamma, white balance…) on scenes 1 to 4 of the chosen cameras, the same on every camera. Everything else (engineering and operator settings) stays as it is. <span id="baseInfo"></span></p>
     <div class="zonebar" id="iniZones"></div>
     <div class="row wrap ini-cams" id="iniCams"></div>
@@ -304,6 +304,8 @@
   </div>
   <div class="eng-tiles">
     <div class="live-block e-power"><h3>Power</h3><div class="hold-row"><button data-eng="power" data-v="1">On</button><button data-eng="power" data-v="0">Standby</button></div></div>
+    <div class="live-block e-scene"><h3>Scene file</h3><div class="live-scenes"><button data-eng="scene" data-v="1" title="Load scene file 1 on the selected cameras">Scene 1</button><button data-eng="scene" data-v="2" title="Load scene file 2 on the selected cameras">Scene 2</button><button data-eng="scene" data-v="3" title="Load scene file 3 on the selected cameras">Scene 3</button><button data-eng="scene" data-v="4" title="Load scene file 4 on the selected cameras">Scene 4</button></div></div>
+    <div class="live-block e-init"><h3>Initialize</h3><p class="hint small">Puts the camera menu settings back to factory settings, like Maintenance › Initialize in the camera menu.</p><button class="ghost danger-text" id="engInitBtn">Initialize…</button></div>
     <div class="live-block e-ois"><h3>Image stabilizer (OIS)</h3><div class="hold-row"><button data-eng="ois" data-v="1" title="Optical image stabilizer on">On</button><button data-eng="ois" data-v="0" title="Optical image stabilizer off">Off</button></div></div>
     <div class="live-block e-bars"><h3>Color bars</h3><div class="hold-row"><button data-eng="bars" data-v="1" title="Color bars on">On</button><button data-eng="bars" data-v="0" title="Color bars off">Off</button></div></div>
     <div class="live-block e-status"><h3>Status</h3><table class="tbl dense" id="engStatusTable"><thead><tr><th>Camera</th><th>Firmware</th><th>Fan 1</th><th>Fan 2</th><th>Last error</th><th>Camera menu</th></tr></thead><tbody></tbody></table><p class="muted small" id="engStatusEmpty">Select cameras to see their status.</p></div>

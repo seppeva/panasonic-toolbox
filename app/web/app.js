@@ -2503,7 +2503,7 @@ async function saveEngFile(cam) {
     log(`Engineering file saved from ${cam.ip}: ${Object.keys(values).length} settings`);
   } catch (e) { $('#engStatus').textContent = ''; info('Could not read the camera', esc(e.message)); }
 }
-// Restore page, Initialize: the cameras are chosen on the card itself (zones, Select all), then the standard scene
+// Restore page, Standard scene files: the cameras are chosen on the card itself (zones, Select all), then the standard scene
 // files go on scenes 1-4. An engineering file goes on cameras through the list below it, like a scene or operator file.
 const iniSet = () => new Set(store.get('iniCams', []));
 function renderIniCams() {
@@ -2519,7 +2519,7 @@ function renderIniCams() {
   zoneChips($('#iniZones'), sel, 'Zone');
 }
 const iniChosen = () => { const on = iniSet(); return camsOnly().filter(c => on.has(c.ip)); };
-// Initialize: the standard scene files built into the app (base-scenes.js), per family and scene number
+// Standard scene files: built into the app (base-scenes.js), per family and scene number
 const baseFor = c => (window.BASE_SCENES || {})[profileFor(c.model).fam] || null;
 function renderBase() {
   const el = $('#baseInfo'); if (!el) return;
@@ -2543,7 +2543,7 @@ $('#iniBtn').onclick = async () => {
       jobs.push({ id: ++jobId, srcId: src.id, target: c.ip, targetScene: String(n), include: true });
     }
   }
-  await runImport(jobs, { backup: true, restore: true, store: true, verify: true, force: false, okLabel: 'Initialize' }, `Initialize scenes 1 to 4 of ${new Set(jobs.map(j => j.target)).size} camera${new Set(jobs.map(j => j.target)).size > 1 ? 's' : ''}?`);
+  await runImport(jobs, { backup: true, restore: true, store: true, verify: true, force: false, okLabel: 'Restore' }, `Put the standard scene files on scenes 1 to 4 of ${new Set(jobs.map(j => j.target)).size} camera${new Set(jobs.map(j => j.target)).size > 1 ? 's' : ''}?`);
 };
 function renderEngFile() {
   const ef = engFile();
@@ -3007,6 +3007,7 @@ const engSel = () => new Set(camsOnly().filter(c => c.selected).map(c => c.ip));
 const setSelection = ips => { const on = new Set(ips); state.cameras.forEach(c => { c.selected = on.has(c.ip); }); saveCams(); renderCams(); };
 const engCams = () => { const on = engSel(); return state.cameras.filter(c => on.has(c.ip)); };
 function renderEng() {
+  if (typeof renderEngInit === 'function') setTimeout(renderEngInit);
   const on = engSel();
   $('#engCams').innerHTML = camsOnly().length ? camsOnly().map(c => `<label class="check"><input type="checkbox" value="${esc(c.ip)}" ${on.has(c.ip) ? 'checked' : ''}> ${esc(camName(c))} <span class="mono muted">${esc(c.ip)}</span>${c.statusKind === 'err' ? ' <span class="warn-text small">offline</span>' : ''}</label>`).join('') : '<span class="muted">Add cameras on the Cameras page first.</span>';
   const save = () => { setSelection($$('#engCams label:not(.selall-row) input:checked').map(x => x.value)); renderEng(); };
@@ -3126,7 +3127,7 @@ $$('#tab-eng .eng-tiles [data-eng]').forEach(b => b.onclick = () => engClick(b))
 // given up after about a second and does not hold up the others.
 const ENG_WB_Q = { '0': 'auto', '9': 'var', '2': 'a', '3': 'b', '4': 'k32', '5': 'k56' }; // QAW answers (A = 2, B = 3)
 const ENG_READ = [{ type: 'cam', cmd: 'QIS' }, { type: 'cam', cmd: 'QAW' }, { type: 'cam', cmd: 'QLR' }, { type: 'cam', cmd: 'QLG' },
-  { type: 'cam', cmd: 'QBR' }, { type: 'cam', cmd: 'QSV' }, { type: 'ptz', cmd: '#FS1' }, { type: 'ptz', cmd: '#FS2' }, { type: 'ptz', cmd: '#RER' }, { type: 'cam', cmd: 'QUS' }];
+  { type: 'cam', cmd: 'QBR' }, { type: 'cam', cmd: 'QSV' }, { type: 'ptz', cmd: '#FS1' }, { type: 'ptz', cmd: '#FS2' }, { type: 'ptz', cmd: '#RER' }, { type: 'cam', cmd: 'QUS' }, { type: 'cam', cmd: 'QSF' }];
 const engFb = { res: {}, reading: new Set(), later: [] };
 const engActive = () => $('#tab-eng')?.classList.contains('active') && document.visibilityState === 'visible';
 async function engReadCam(c) {
@@ -3158,7 +3159,7 @@ function engShowState() {
     const b = i => (r[i]?.ok ? (r[i].body || '').trim() : '');
     const p = b(0).toLowerCase(), ois = /^OIS:(\d)$/i.exec(b(1))?.[1];
     return { power: p === 'p1' ? '1' : p === 'p0' ? '0' : '', ois: ois == null ? '' : ois === '0' ? '0' : '1',
-      wb: ENG_WB_Q[/^OAW:(\w)$/i.exec(b(2))?.[1]] || '', R: /^OLR:([01])$/i.exec(b(3))?.[1] || '', G: /^OLG:([01])$/i.exec(b(4))?.[1] || '', bars: /^OBR:([01])$/i.exec(b(5))?.[1] || '' };
+      wb: ENG_WB_Q[/^OAW:(\w)$/i.exec(b(2))?.[1]] || '', R: /^OLR:([01])$/i.exec(b(3))?.[1] || '', G: /^OLG:([01])$/i.exec(b(4))?.[1] || '', bars: /^OBR:([01])$/i.exec(b(5))?.[1] || '', scene: (n => n == null ? '' : String(+n + 1))(/^OSF:(\d)/i.exec(b(11))?.[1]) };
   });
   const mark = (btn, key, want) => {
     const n = vals.filter(x => x[key] === want).length, all = vals.length > 0 && n === vals.length;
@@ -3167,6 +3168,7 @@ function engShowState() {
   $$('#tab-eng [data-eng=power]').forEach(b => mark(b, 'power', b.dataset.v));
   $$('#tab-eng [data-eng=ois]').forEach(b => mark(b, 'ois', b.dataset.v));
   $$('#tab-eng [data-eng=bars]').forEach(b => mark(b, 'bars', b.dataset.v));
+  $$('#tab-eng [data-eng=scene]').forEach(b => mark(b, 'scene', b.dataset.v));
   $$('#tab-eng [data-eng=wb]').forEach(b => mark(b, 'wb', b.dataset.v));
   $$('#tab-eng [data-eng=tally]').forEach(b => mark(b, b.dataset.c, b.dataset.v));
 }
@@ -3265,6 +3267,75 @@ document.addEventListener('keydown', e => {
   if (!k) return; e.preventDefault(); menuKey(k, e.shiftKey);
 });
 window.addEventListener('beforeunload', () => { if (menu.on) menuClose(); });
+/* ---- Engineering: Initialize, as Maintenance › Initialize in the camera menu ----
+   There is no command for it, so the app walks the camera menu with the menu keys. The steps follow the AW-UE150
+   operating manual: Top Menu (Camera, System, Output, Pan/Tilt, Preset, Maintenance) › Maintenance (Firmware Version,
+   IP Network, Initialize, …) › Initialize › CANCEL / O.K. A family is only offered once its steps were checked on a
+   real camera (verified). Before anything changes, the scene, operator and engineering files are saved. */
+const INIT_MENU = {
+  UE150: { verified: false, keys: ['DUS:1', 'wait:1500', 'DDW:1', 'DDW:1', 'DDW:1', 'DDW:1', 'DDW:1', 'DIT:1', 'wait:800', 'DDW:1', 'DDW:1', 'DIT:1', 'wait:800', 'DRT:1', 'DIT:1', 'wait:6000', 'DUS:0'] },
+};
+const initFor = c => INIT_MENU[profileFor(c.model).fam] || null;
+function renderEngInit() {
+  const b = $('#engInitBtn'); if (!b) return;
+  const cams = engCams().filter(c => !isCtrl(c));
+  const ok = cams.some(c => initFor(c)?.verified) || state.initTest;
+  b.disabled = !ok;
+  b.title = ok ? 'Initialize the camera menu settings of the selected cameras' : cams.length ? 'Not checked on this camera model yet' : 'Select cameras first';
+}
+$('#engInitBtn').onclick = async () => {
+  const cams = engCams().filter(c => !isCtrl(c));
+  if (!cams.length) return info('Select cameras first', 'Tick the cameras at the top of this page.');
+  for (const c of cams) if (!c.model) try { await identify(c); } catch { }
+  const can = cams.filter(c => initFor(c)?.verified || (state.initTest && initFor(c)));
+  const skip = cams.filter(c => !can.includes(c));
+  if (!can.length) return info('Not possible on these cameras', `Initialize has not been checked on ${[...new Set(cams.map(c => c.model || 'this model'))].map(esc).join(', ')} yet.`);
+  const ok = await ask({
+    title: `Initialize ${can.length} camera${can.length > 1 ? 's' : ''}?`, ok: 'Initialize', danger: true, wide: true,
+    body: `<p>This does what <b>Maintenance › Initialize</b> in the camera menu does, on ${can.map(c => `<b>${esc(camName(c))}</b> <span class="mono small">${esc(c.ip)}</span>`).join(', ')}.</p>
+      <p><b>What happens</b></p>
+      <ul class="tight">
+        <li>First the scene files (scenes 1 to 4), the operator file and the engineering file of each camera are saved in your back-up folder, so you can put them back with Restore. To read scenes 1 to 4 the camera switches through them.</li>
+        <li>Then every camera menu setting goes back to the factory setting: the scene files (shading, gain, detail, matrix, white balance…), the operator settings and the engineering settings.</li>
+        <li>Not changed: the format and frequency, the network settings (IP address, name, login) and the AWB and ABB values.</li>
+        <li>While it runs, the camera menu shows on the camera's outputs for about 15 seconds. Do not do this while a camera is on air.</li>
+        <li>Undo cannot take this back; use the saved files with Restore.</li>
+      </ul>${skip.length ? `<p>Skipped (not checked on this model yet): ${skip.map(c => esc(camName(c))).join(', ')}.</p>` : ''}`,
+  });
+  if (!ok) return;
+  $('#tab-eng').classList.add('busy');
+  $('#engResultTitle').textContent = 'Initialize'; $('#engResultCard').classList.remove('hidden');
+  const rows = can.map(c => ({ c, t: 'Waiting…', bad: false }));
+  const show = () => { $('#engResult').innerHTML = `<table class="tbl dense"><thead><tr><th>Camera</th><th>IP</th><th>Result</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(camName(r.c))}</td><td class="mono">${esc(r.c.ip)}</td><td class="${r.bad ? 'bad' : ''}">${esc(r.t)}</td></tr>`).join('')}</tbody></table>`; };
+  show();
+  for (const r of rows) { // one camera at a time: the menu walk must not be disturbed
+    const c = r.c; c.busy = true; renderCams();
+    try {
+      r.t = 'Saving the back-up…'; show();
+      const scenes = await readCamScenes(c, 'pick', [1, 2, 3, 4].filter(n => n <= (c.model ? profileFor(c.model).scenes : 4)), t => { r.t = 'Back-up: ' + t; show(); });
+      if (!scenes.some(s => s.params.length)) throw new Error('The scene files could not be read, so nothing was changed.');
+      await download(fileName(c, scenes, '_BEFORE_INITIALIZE'), JSON.stringify(makeFile(c, scenes), null, 1), undefined, 'backup');
+      await download(operatorName(c, '_BEFORE_INITIALIZE'), JSON.stringify(await readOperatorFile(c), null, 1), undefined, 'backup');
+      const eng = engOnly(await readSetup(c, false));
+      await download(`${camName(c).replace(/[^A-Za-z0-9._ -]+/g, '_')}_${c.ip}_ENGINEERING_BEFORE_INITIALIZE.json`, JSON.stringify({ format: ENG_ID, version: 1, values: eng, savedAt: new Date().toISOString(), fromIp: c.ip, fromName: camName(c), model: c.model || '' }, null, 1), undefined, 'backup');
+      r.t = 'Initializing…'; show();
+      for (const k of initFor(c).keys) {
+        if (k.startsWith('wait:')) { await sleep(+k.slice(5)); continue; }
+        const [x] = await batch(c, [{ type: 'cam', cmd: k }], { delayMs: 0 });
+        if (!x?.ok || isErr(x.body)) { await batch(c, [{ type: 'cam', cmd: 'DUS:0' }], { delayMs: 0 }).catch(() => { }); throw new Error(`The camera did not accept ${k} (${x?.body || x?.error || 'no answer'}). The menu was closed; check the camera.`); }
+        await sleep(350);
+      }
+      const [q] = await batch(c, [{ type: 'cam', cmd: 'QUS' }], { delayMs: 0 });
+      if (/DUS:1/i.test(q?.body || '')) await batch(c, [{ type: 'cam', cmd: 'DUS:0' }], { delayMs: 0 });
+      c.scene = null; r.t = 'Initialized. The settings from before are saved in the back-up folder.';
+      log(`${c.ip}: initialized (camera menu settings to factory settings)`);
+    } catch (e) { r.bad = true; r.t = e.message; log(`${c.ip}: initialize failed: ${e.message}`, 'ERROR'); }
+    c.busy = false; renderCams(); show();
+  }
+  $('#tab-eng').classList.remove('busy');
+  engReadAfter();
+};
+
 /* ---- Engineering: setup for many cameras (system settings, OSD mix, tally, pan/tilt, white balance per scene) ---- */
 // Commands as the camera's own web page uses them (System page of an AW-UE150 V3.20). cam: set prefix + value, the
 // query answers with the same prefix; ptz: '#XXX' + value, the query answers e.g. 'tAE1'.
