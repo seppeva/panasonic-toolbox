@@ -63,12 +63,12 @@ td:first-child{color:var(--text)}
     <h1>User guide</h1>
     <p class="sub">Find, control, back up and set up your Panasonic PTZ cameras and AW-RP150 remotes, from one app on your Mac or PC.</p>
     <ul class="toc">
-      <li><span>1</span><a href="#s1">Getting started</a></li><li><span>2</span><a href="#s2">The basics</a></li><li><span>3</span><a href="#s3">Cameras</a></li><li><span>4</span><a href="#s4">Live</a></li><li><span>5</span><a href="#s5">Timeline</a></li>
-      <li><span>6</span><a href="#s6">Engineering</a></li><li><span>7</span><a href="#s7">Back up</a></li><li><span>8</span><a href="#s8">Restore</a></li><li><span>9</span><a href="#s9">Shows</a></li>
-      <li><span>10</span><a href="#s10">Parameters</a></li><li><span>11</span><a href="#s11">RP150 assignment</a></li><li><span>12</span><a href="#s12">Troubleshooting</a></li><li><span>13</span><a href="#s13">Contact</a></li>
+      <li><span>1</span><a href="#s1">Getting started</a></li><li><span>2</span><a href="#s2">The basics</a></li><li><span>3</span><a href="#s3">Cameras</a></li><li><span>4</span><a href="#s4">Live</a></li><li><span>5</span><a href="#s5">Shading</a></li><li><span>6</span><a href="#s6">Timeline</a></li>
+      <li><span>7</span><a href="#s7">Engineering</a></li><li><span>8</span><a href="#s8">Back up</a></li><li><span>9</span><a href="#s9">Restore</a></li><li><span>10</span><a href="#s10">Shows</a></li>
+      <li><span>11</span><a href="#s11">Parameters</a></li><li><span>12</span><a href="#s12">RP150 assignment</a></li><li><span>13</span><a href="#s13">Troubleshooting</a></li><li><span>14</span><a href="#s14">Contact</a></li>
     </ul>
   </div>
-  <div class="meta">Version 2.51.1 · December 2026 · seppeva.github.io/panasonic-toolbox</div>
+  <div class="meta">Version 2.52 · December 2026 · seppeva.github.io/panasonic-toolbox</div>
 </section>
 
 <section class="page">
@@ -94,7 +94,7 @@ td:first-child{color:var(--text)}
   <p class="lead">Select the cameras you want to work with on the Cameras page. The other pages use the selected cameras.</p>
   <table>
     <tr><th style="width:38mm">Where</th><th>What it does</th></tr>
-    <tr><td>Menu on the left</td><td>Cameras, Live, Engineering, Back up, Restore, Shows, Parameters, RP150 assignment</td></tr>
+    <tr><td>Menu on the left</td><td>Cameras, Live, Shading, Timeline, Engineering, Back up, Restore, Shows, Parameters, RP150 assignment</td></tr>
     <tr><td>Project</td><td>Keeps productions apart: each project has its own cameras, zones, shows, settings and folder</td></tr>
     <tr><td>Zones</td><td>Click a zone (for example <span class="btn">Stage 3</span>) on any page to select only its cameras. Shift-, Ctrl- or Cmd-click adds or removes a zone, so you can select several zones</td></tr>
     <tr><td>Select all</td><td>The checkbox above every camera list selects or clears all cameras</td></tr>
@@ -144,7 +144,27 @@ td:first-child{color:var(--text)}
   <p><b>Keyboard:</b> arrow keys pan and tilt, + and − zoom, 1 to 9 recall presets. Fold a block you don't need by clicking its title. No picture? Switch on JPEG streaming in the camera (Video over IP).</p>
 </section>
 <section class="page">
-  <h2 id="s5"><span class="n">5</span>Timeline</h2>
+  <h2 id="s5"><span class="n">5</span>Shading</h2>
+  <p class="lead">Paints many cameras at once: white, black, iris, gain, detail, gamma, knee and matrix. The cameras at the top are the same selection as on Engineering. The Live page keeps its own white, black and ND tiles, so you can still watch one camera while you change it.</p>
+  <img class="shot" src="assets/guide/shading.png">
+  <p><b>Quick tiles</b> act right away on the selected cameras. Lit: all selected cameras; dashed: some.</p>
+  <ul>
+    <li><b>Scene file</b>: switch to scene 1 to 4</li>
+    <li><b>White balance</b>: Auto, Var, A, B, AWB, 3200K, 5600K, a kelvin value with Set VAR; <span class="btn">Store</span> then A or B stores an auto white balance in that memory</li>
+    <li><b>Black</b>: ABB</li>
+    <li><b>White balance per scene</b>: a choice goes straight to the cameras; each camera switches to that scene for a moment and back</li>
+    <li><b>Iris</b>: Auto or Manual; <b>Day / night</b>; <b>ND filter</b>: Clear, 1/4, 1/16, 1/64</li>
+  </ul>
+  <p><b>Scene file settings</b> is a form with what a scene file holds, in tiles: <b>Iris and gain</b>, <b>White and black</b>, <b>Detail</b>, <b>Gamma, knee and white clip</b> and <b>Matrix</b> (matrix type, the values R-G to B-G and the colour correction of 16 colours). A dash leaves a setting as it is.</p>
+  <ol>
+    <li><span class="btn">Read from a camera…</span> fills the form from one camera, to copy its picture to the others. Or fill it in yourself.</li>
+    <li><b>Put in</b>: the active scene, or scene 1 to 4. With a scene chosen, each camera switches to that scene for a moment and then back.</li>
+    <li><span class="btn p">Apply to the selected cameras</span>: only what differs is sent and every value is read back; the result per camera shows at the bottom.</li>
+  </ol>
+  <p>The values R-G to B-G only count when Matrix type is User. Restoring an older scene file afterwards overwrites what you set here.</p>
+</section>
+<section class="page">
+  <h2 id="s6"><span class="n">6</span>Timeline</h2>
   <p class="lead">Let one camera move by itself: from preset to preset in the time you choose, with waits in between.</p>
   <img class="shot" src="assets/guide/timeline.png">
   <ol>
@@ -158,13 +178,13 @@ td:first-child{color:var(--text)}
 </section>
 
 <section class="page">
-  <h2 id="s6"><span class="n">6</span>Engineering</h2>
+  <h2 id="s7"><span class="n">7</span>Engineering</h2>
   <p class="lead">Changes settings on many cameras in one go and shows the result per camera at the bottom of the page.</p>
   <img class="shot" src="assets/guide/engineering.png">
   <p>At the top, select the cameras (Select all and the zones help). Every setting is in one place:</p>
   <div class="two">
     <div class="card"><h3 style="margin-top:0">Tiles: right away</h3>
-      <ul><li><b>Power</b>: On or Standby</li><li><b>Scene file</b>: scene 1 to 4</li><li><b>Tally</b>: red and green on or off</li><li><b>Image stabilizer (OIS)</b>: on or off</li><li><b>Color bars</b>: on or off</li><li><b>White balance</b>: Auto, Var, A, B, 3200K, 5600K, kelvin, AWB, ABB, Store</li><li><b>White balance per scene</b>: scenes 1 to 4 in one go</li><li><b>Initialize</b>: camera menu to factory settings, files saved first (once checked on your model)</li><li><b>Status</b>: firmware, fans, last error and camera menu of each selected camera</li><li><b>Camera menu</b>: <span class="btn">Menu on</span> shows one camera's menu on the IP picture; arrows, Enter, Cancel (or the keyboard)</li></ul><p style="margin:6px 0 0">Lit: all selected cameras; dashed: some. Read on opening, after a button and every 30 s.</p></div>
+      <ul><li><b>Power</b>: On or Standby</li><li><b>Scene file</b>: scene 1 to 4</li><li><b>Tally</b>: red and green on or off</li><li><b>Image stabilizer (OIS)</b>: on or off</li><li><b>Color bars</b>: on or off</li><li><b>White balance</b>: Auto, Var, A, B, 3200K, 5600K, kelvin, AWB, ABB, Store</li><li><b>Initialize</b>: camera menu to factory settings, files saved first (once checked on your model)</li><li><b>Status</b>: firmware, fans, last error and camera menu of each selected camera</li><li><b>Camera menu</b>: <span class="btn">Menu on</span> shows one camera's menu on the IP picture; arrows, Enter, Cancel (or the keyboard)</li></ul><p style="margin:6px 0 0">Lit: all selected cameras; dashed: some. Read on opening, after a button and every 30 s.</p></div>
     <div class="card"><h3 style="margin-top:0">Setup form: the fixed setup</h3>
       <ul><li>Frequency and format, shooting mode, colour, IP video (a new frequency restarts the cameras: about 45 s)</li><li>OSD mix per output</li><li>Tally on/off, brightness, status lamp</li><li>Install position, smart picture flip, preset scope</li><li>Power-on position and power-on preset, wireless control, fans</li></ul></div>
   </div>
@@ -176,7 +196,7 @@ td:first-child{color:var(--text)}
 </section>
 
 <section class="page">
-  <h2 id="s7"><span class="n">7</span>Back up</h2>
+  <h2 id="s8"><span class="n">8</span>Back up</h2>
   <p class="lead">Saves how your cameras look and are set up, in files you can keep, share and put back.</p>
   <img class="shot" src="assets/guide/backup.png">
   <table>
@@ -189,7 +209,7 @@ td:first-child{color:var(--text)}
 </section>
 
 <section class="page">
-  <h2 id="s8"><span class="n">8</span>Restore</h2>
+  <h2 id="s9"><span class="n">9</span>Restore</h2>
   <p class="lead">Puts a back-up back on the same or other cameras.</p>
   <img class="shot" src="assets/guide/restore.png" style="max-height:105mm;object-fit:cover;object-position:top">
   <h3>Restore</h3>
@@ -206,7 +226,7 @@ td:first-child{color:var(--text)}
 </section>
 
 <section class="page">
-  <h2 id="s9"><span class="n">9</span>Shows</h2>
+  <h2 id="s10"><span class="n">10</span>Shows</h2>
   <p class="lead">Puts a whole setup on all cameras with one click, for example "Concert" or "Talk show".</p>
   <img class="shot" src="assets/guide/shows.png">
   <ul>
@@ -216,7 +236,7 @@ td:first-child{color:var(--text)}
 </section>
 
 <section class="page">
-  <h2 id="s10"><span class="n">10</span>Parameters</h2>
+  <h2 id="s11"><span class="n">11</span>Parameters</h2>
   <p class="lead">A library of all REST commands, per model, for Bitfocus Companion and other software.</p>
   <img class="shot" src="assets/guide/parameters.png" style="max-height:95mm;object-fit:cover;object-position:top">
   <ul>
@@ -226,7 +246,7 @@ td:first-child{color:var(--text)}
     <li><b>Scene file, Operator file and Engineering file contents</b>: every setting with its command, query and values; save as CSV.</li>
   </ul>
 
-  <h2 id="s11" style="margin-top:6mm"><span class="n">11</span>RP150 assignment</h2>
+  <h2 id="s12" style="margin-top:6mm"><span class="n">12</span>RP150 assignment</h2>
   <p class="lead">Assigns cameras to the CAM buttons of an AW-RP150 in one go. Experimental.</p>
   <ol>
     <li>On the RP150 with an SD card: SYSTEM › CONNECT SETTING › DATA SAVE › YES.</li>
@@ -237,7 +257,7 @@ td:first-child{color:var(--text)}
 </section>
 
 <section class="page">
-  <h2 id="s12"><span class="n">12</span>Troubleshooting</h2>
+  <h2 id="s13"><span class="n">13</span>Troubleshooting</h2>
   <table>
     <tr><th style="width:62mm">Problem</th><th>What to do</th></tr>
     <tr><td>Mac finds no cameras, or "No route to host" while ping works</td><td>System Settings › Privacy &amp; Security › Local Network: switch Panasonic Toolbox on, then quit and reopen the app</td></tr>
@@ -255,7 +275,7 @@ td:first-child{color:var(--text)}
   <p>Quit the app and run in Terminal. Projects, cameras, shows and settings are cleared; back-up files stay in Downloads.</p>
   <p><code>rm -rf ~/Library/Application\ Support/Panasonic\ Toolbox ~/Library/WebKit/be.seppevanaken.panasonicscene ~/Library/Caches/be.seppevanaken.panasonicscene</code></p>
 
-  <h2 id="s13" style="margin-top:8mm"><span class="n">13</span>Contact</h2>
+  <h2 id="s14" style="margin-top:8mm"><span class="n">14</span>Contact</h2>
   <div class="card"><p style="margin:0">Questions or a problem? Mail <b>seppe@vanaken.be</b>, or use the mail link in Settings › About.<br>Website and downloads: <b>seppeva.github.io/panasonic-toolbox</b></p></div>
   <p class="muted" style="font-size:8.5pt;margin-top:6mm">Panasonic is a trademark of Panasonic Holdings Corporation. Panasonic Toolbox is not made by Panasonic.</p>
 </section>

@@ -26,7 +26,7 @@ const icoBtn = (act, icon, title, extra = '') => `<button type="button" class="i
 // Projects: cameras, shows, RP150 rows, scripts, file names and the camera login belong to a project;
 // timing, page paths and the update check are for the whole app. The first project ('default') keeps the
 // keys of earlier versions, so nothing is lost when updating.
-const PROJECT_KEYS = /^(cameras|shows|rpRows|script|scripts|scriptEdit|scriptCams|engCams|gridCams|liveCam|login|expZip|name_.*|delayMs|sceneWait|livePath|setupPath|sceneSet|engSetup|engWbScenes|timelines|tlCam|tlResume|tlPauseTk)$/;
+const PROJECT_KEYS = /^(cameras|shows|rpRows|script|scripts|scriptEdit|scriptCams|engCams|gridCams|liveCam|login|expZip|name_.*|delayMs|sceneWait|livePath|setupPath|sceneSet|engSetup|engWbScenes|shForm|shScene|timelines|tlCam|tlResume|tlPauseTk)$/;
 // settings that moved into projects in 2.14: a project without its own value uses the value from before
 const PROJECT_FALLBACK = /^(delayMs|sceneWait|livePath|setupPath)$/;
 // The app's data lives in state.json, kept by the app itself and handed to this page when it loads (#psState).
@@ -168,150 +168,6 @@ function decode(p, raw) {
   }
   return '';
 }
-
-function encode(p, value) {
-  const d = p?.dec;
-  if (!d || d.kind !== 'lin') return '';
-  const v = Number(value);
-  if (!Number.isFinite(v)) return '';
-  let x = Math.round(d.lo + (v - d.vlo) * (d.hi - d.lo) / (d.vhi - d.vlo));
-  x = Math.min(Math.max(x, Math.min(d.lo, d.hi)), Math.max(d.lo, d.hi));
-  return x.toString(16).toUpperCase().padStart(2, '0');
-}
-
-const MATRIX_CMDS = ['OSD:A4', 'OSD:A5', 'OSD:A6', 'OSD:A7', 'OSD:A8', 'OSD:A9'];
-
-async function readMatrix(cam) {
-  const have = new Set(paramsFor(cam).map(p => p.cmd));
-  const params = ['OSE:31', ...MATRIX_CMDS].filter(c => have.has(c)).map(c => paramIndex.get(c));
-  const read = await readParams(cam, params);
-  const out = {};
-  for (const r of read) {
-    out[r.p.cmd] = r.raw
-      ? { raw: r.raw, value: decode(r.p, r.raw), data: dataPart(r.p.cmd, r.raw) }
-      : { err: r.err };
-  }
-  return out;
-}
-
-async function readCc(cam) {
-  if (profileFor(cam.model).fam === 'UE160') return {};
-  const list = paramsFor(cam).map(p => ({ p, m: /^Color Correction (.+) (Saturation|Phase)$/.exec(p.name) })).filter(x => x.m);
-  const read = await readParams(cam, list.map(x => x.p));
-  const out = {};
-  read.forEach((r, i) => { out[list[i].m[1] + '|' + list[i].m[2]] = r.raw ? decode(r.p, r.raw) : ''; });
-  return out;
-}
-
-const MX_CH = ['R', 'G', 'B'];
-const MX_CELL = { 'R-G': 'OSD:A4', 'R-B': 'OSD:A5', 'G-R': 'OSD:A6', 'G-B': 'OSD:A7', 'B-R': 'OSD:A8', 'B-G': 'OSD:A9' };
-let mxReadCam = null;
-const mxCams = () => engCams().length ? engCams() : (mxReadCam ? [mxReadCam] : []);
-
-
-function renderMatrixGrid() {
-  const cams = mxCams();
-  const has = cmd => cams.some(c => paramsFor(c).some(p => p.cmd === cmd));
-  const hasType = cams.some(c => paramsFor(c).some(p => p.cmd === 'OSE:31' && p.name === 'Matrix Type'));
-  const old = Object.fromEntries($$('#mxGrid input').map(i => [i.dataset.cmd, i.value]));
-  $('#mxType').closest('label').classList.toggle('hidden', !hasType);
-  $('#mxGrid').innerHTML = has('OSD:A4')
-    ? MX_CH.map(r => MX_CH.map(c => {
-        if (r === c) return '<span class="mx-diag">–</span>';
-        const cmd = MX_CELL[r + '-' + c], d = paramIndex.get(cmd).dec;
-        return `<label class="mx-cell"><span>${r}-${c}</span><input type="number" class="mx-in mono" data-cmd="${cmd}" min="${d.vlo}" max="${d.vhi}" step="1" placeholder="–" value="${esc(old[cmd] ?? '')}" title="Matrix(${r}-${c})"></label>`;
-      }).join('')).join('')
-    : '<p class="muted small">The selected cameras have no matrix coefficients.</p>';
-  renderCcTable();
-  updateMxEnabled();
- }
-
-const CC_ORDER = ['B_Mg', 'Mg', 'Mg_R', 'Mg_R_R', 'R', 'R_R_Yl', 'R_Yl', 'R_Yl_Yl', 'Yl', 'Yl_Yl_G', 'Yl_G', 'G', 'G_Cy', 'Cy', 'Cy_B', 'B'];
-
-function ccSectors(cams) {
-  const set = new Set();
-  for (const c of cams) {
-    if (profileFor(c.model).fam === 'UE160') continue;
-    for (const p of paramsFor(c)) { const m = /^Color Correction (.+) Saturation$/.exec(p.name); if (m) set.add(m[1]); }
-  }
-  const rank = s => CC_ORDER.indexOf(s) < 0 ? 99 : CC_ORDER.indexOf(s);
-  return [...set].sort((a, b) => rank(a) - rank(b));
-}
-
-function renderCcTable() {
-  const secs = ccSectors(mxCams());
-  const old = Object.fromEntries($$('#ccTable input').map(i => [i.dataset.sec + '|' + i.dataset.kind, i.value]));
-  $('#ccBlock').classList.toggle('hidden', !secs.length);
-  const cell = (s, k) => `<td><input type="number" class="mx-in mono" data-sec="${s}" data-kind="${k}" min="-63" max="63" step="1" placeholder="–" value="${esc(old[s + '|' + k] ?? '')}"></td>`;
-  $('#ccTable tbody').innerHTML = secs.map(s => `<tr><td class="mono">${esc(s)}</td>${cell(s, 'Saturation')}${cell(s, 'Phase')}</tr>`).join('');
-}
-
-$('#mxRead').onclick = async () => {
-  if (!camsOnly().length) return info('No cameras yet', 'Add cameras on the Cameras page first.');
-  const first = engCams()[0] || camsOnly()[0];
-  const ok = await ask({ title: 'Read the matrix of a camera', ok: 'Read', body: `<label>Camera <select id="mrCam">${camsOnly().map(c => `<option value="${esc(c.ip)}" ${c === first ? 'selected' : ''}>${esc(camName(c))} – ${esc(c.ip)}</option>`).join('')}</select></label>
-    <p class="hint">The form gets the camera's current values; nothing changes on the camera. Then select the cameras that should get the same and choose Apply.</p>` });
-  if (!ok) return;
-  const cam = state.cameras.find(x => x.ip === $('#mrCam').value);
-  mxReadCam = cam; renderMatrixGrid();
-  if (!state.bridgeOk && !(await checkBridge())) return;
-  $('#mxStatus').textContent = 'Reading…';
-  try {
-    const m = await readMatrix(cam);
-    const res = Object.values(m);
-    if (res.length && res.every(r => r.err)) throw new Error(res[0].err);
-    if (m['OSE:31']?.data) $('#mxType').value = String(parseInt(m['OSE:31'].data, 16));
-    $$('#mxGrid input').forEach(i => { const r = m[i.dataset.cmd]; i.value = r?.value ? String(Number(r.value)) : ''; });
-    updateMxEnabled();
-    $('#mxFrom').textContent = 'from ' + camName(cam);
-    const cc = await readCc(cam);
-    $$('#ccTable input').forEach(i => { const v = cc[i.dataset.sec + '|' + i.dataset.kind]; i.value = v ? String(Number(v)) : ''; });
-    $('#mxStatus').textContent = '';
-  } catch (e) { $('#mxStatus').textContent = e.message; }
-};
-
-$('#mxApply').onclick = async () => {
-  const cams = engCams();
-  if (!cams.length) return info('Choose cameras', 'Tick at least one camera above first.');
-  const type = $('#mxType').value;
-  const userMode = type === '3';
-  const vals = $$('#mxGrid input').filter(i => userMode && i.value !== '').map(i => ({ cmd: i.dataset.cmd, v: i.value }));
-  const ccVals = $$('#ccTable input').filter(i => userMode && i.value !== '').map(i => ({ sec: i.dataset.sec, kind: i.dataset.kind, v: i.value }));
-  if (type === '' && !vals.length && !ccVals.length) return info('Nothing to send', 'Fill in a matrix type or a value first.');
-  $('#mxStatus').textContent = 'Sending…';
-  const lines = [];
-  for (const cam of cams) {
-
-    const pl = paramsFor(cam), have = new Set(pl.map(p => p.cmd));
-    const items = [];
-    if (type !== '' && pl.find(p => p.cmd === 'OSE:31')?.name === 'Matrix Type') items.push({ type: 'cam', cmd: 'OSE:31:' + type });
-    for (const x of vals) if (have.has(x.cmd)) items.push({ type: 'cam', cmd: x.cmd + ':' + encode(paramIndex.get(x.cmd), x.v) });
-    if (profileFor(cam.model).fam !== 'UE160') for (const i of ccVals) {
-      const p = pl.find(x => x.name === `Color Correction ${i.sec} ${i.kind}`);
-      if (p) items.push({ type: 'cam', cmd: p.cmd + ':' + encode(p, i.v) });
-    }
-    if (!items.length) { lines.push(`${camName(cam)}: nothing to send (not supported)`); continue; }
-    const res = await batch(cam, items);
-    const bad = res.map((r, i) => ({ v: engVerdict(r), cmd: items[i].cmd })).filter(z => z.v.bad);
-    lines.push(`${camName(cam)}: ` + (bad.length ? bad.map(z => `${z.cmd} ${z.v.res}`).join('; ') : `${items.length} sent`));
-  }
-  $('#mxStatus').textContent = lines.join(' · ');
-};
-
-$('#mxClear').onclick = () => {
-  $$('#mxGrid input, #ccTable input').forEach(i => i.value = '');
-  $('#mxType').value = '';
-  $('#mxFrom').textContent = '';
-  $('#mxStatus').textContent = '';
-  updateMxEnabled();
-};
-
-function updateMxEnabled() {
-  const t = $('#mxType').value;
-  $('#mxFields').classList.toggle('hidden', $('#mxType').value !== '3');
-}
-$('#mxType').onchange = updateMxEnabled;
-
 
 /* ------------------------------------------------------------------ bridge */
 const TOKEN = document.querySelector('meta[name="ps-token"]')?.content || '';
@@ -672,6 +528,7 @@ $$('.tabs button').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.tab === 'import') renderImports();
   if (b.dataset.tab === 'params') { renderHttpTargets(); renderCmds(); renderParamTab(); renderOperatorTab(); probeSupport(); }
   if (b.dataset.tab === 'eng') { renderEng(); renderSetup(); }
+  if (b.dataset.tab === 'shade') { renderShade(); renderSetup(); }
   if (b.dataset.tab === 'cams' && Date.now() - (state.eipAt || 0) > 60000 && !$('#eipSearch').disabled) { state.eipAt = Date.now(); eipDiscover(); }
   if (b.dataset.tab === 'timeline') tlEnter();
   if (b.dataset.tab === 'live') liveEnter(); else liveLeave();
@@ -3157,17 +3014,21 @@ $('#eipToList').onclick = () => {
 const engSel = () => new Set(camsOnly().filter(c => c.selected).map(c => c.ip));
 const setSelection = ips => { const on = new Set(ips); state.cameras.forEach(c => { c.selected = on.has(c.ip); }); saveCams(); renderCams(); };
 const engCams = () => { const on = engSel(); return state.cameras.filter(c => on.has(c.ip)); };
+// Camera choice of Engineering and Shading: one selection, shared by both pages
+function renderCamPick(list, zones, again) {
+  const on = engSel();
+  list.innerHTML = camsOnly().length ? camsOnly().map(c => `<label class="check"><input type="checkbox" value="${esc(c.ip)}" ${on.has(c.ip) ? 'checked' : ''}> ${esc(camName(c))} <span class="mono muted">${esc(c.ip)}</span>${c.statusKind === 'err' ? ' <span class="warn-text small">offline</span>' : ''}</label>`).join('') : '<span class="muted">Add cameras on the Cameras page first.</span>';
+  const boxes = () => $$('label:not(.selall-row) input', list);
+  const save = () => { setSelection(boxes().filter(x => x.checked).map(x => x.value)); again(); };
+  boxes().forEach(i => i.onchange = save);
+  const box = c => boxes().find(i => i.value === c.ip);
+  zoneChips(zones, { get: c => !!box(c)?.checked, set: (c, v) => { const i = box(c); if (i) i.checked = v; }, done: save }, 'Zone');
+  selAllRow(list, state.cameras, c => on.has(c.ip), (c, v) => v ? on.add(c.ip) : on.delete(c.ip), () => { setSelection([...on]); again(); });
+  setTimeout(() => engReadState(), 0);
+}
 function renderEng() {
   if (typeof renderEngInit === 'function') setTimeout(renderEngInit);
-  setTimeout(renderMatrixGrid, 0);
-  const on = engSel();
-  $('#engCams').innerHTML = camsOnly().length ? camsOnly().map(c => `<label class="check"><input type="checkbox" value="${esc(c.ip)}" ${on.has(c.ip) ? 'checked' : ''}> ${esc(camName(c))} <span class="mono muted">${esc(c.ip)}</span>${c.statusKind === 'err' ? ' <span class="warn-text small">offline</span>' : ''}</label>`).join('') : '<span class="muted">Add cameras on the Cameras page first.</span>';
-  const save = () => { setSelection($$('#engCams label:not(.selall-row) input:checked').map(x => x.value)); renderEng(); };
-  $$('#engCams label:not(.selall-row) input').forEach(i => i.onchange = save);
-  const box = c => $$('#engCams label:not(.selall-row) input').find(i => i.value === c.ip);
-  zoneChips($('#engZones'), { get: c => !!box(c)?.checked, set: (c, v) => { const i = box(c); if (i) i.checked = v; }, done: save }, 'Zone');
-  selAllRow($('#engCams'), state.cameras, c => on.has(c.ip), (c, v) => v ? on.add(c.ip) : on.delete(c.ip), () => { setSelection([...on]); renderEng(); });
-  setTimeout(() => engReadState(), 0);
+  renderCamPick($('#engCams'), $('#engZones'), renderEng);
 }
 
 // One command, with what counts as an answer: ok / not supported (ER…) / login / not reachable
@@ -3178,6 +3039,11 @@ function engVerdict(r, okText = 'Done') {
   if (isErr(r.body)) return { res: r.body.toUpperCase().startsWith('ER2') ? 'Camera busy or in standby (ER2)' : r.body.toUpperCase().startsWith('ER3') ? 'Value out of range (ER3)' : 'Not supported by this camera (' + r.body + ')', bad: true };
   return { res: okText };
 }
+// The quick tiles of Engineering and Shading share their actions; each page has its own result card
+const ENG_PAGES = { 'tab-eng': { tab: '#tab-eng', status: '#engStatus', res: '#engResult', title: '#engResultTitle', card: '#engResultCard', form: '#setupStatus' },
+  'tab-shade': { tab: '#tab-shade', status: '#shStatus', res: '#shResult', title: '#shResultTitle', card: '#shResultCard', form: '#shFormStatus' } };
+const engPage = el => ENG_PAGES[el?.closest?.('section.tab')?.id] || ENG_PAGES['tab-eng'];
+const engTabNow = () => ['#tab-eng', '#tab-shade'].map(s => $(s)).find(t => t?.classList.contains('active'));
 const ENG = {
   power: { label: v => v === '1' ? 'Power on' : 'Standby', confirm: v => v === '0' && 'The cameras stop sending a picture until you switch them on again.',
     run: async (send, c, v) => { const r = await send('ptz', '#O' + v); return engVerdict(r, v === '1' ? 'Switching on' : 'In standby'); } },
@@ -3199,10 +3065,10 @@ const ENG = {
     run: async (send, c, v) => engVerdict(await send('cam', 'OSA:D3:' + v), ['Low', 'Mid', 'High'][v]) },
   wb: { label: v => `White balance ${WB_NAME[v]}`,
     run: async (send, c, v) => engVerdict(await wbModeCmds(send, c.model, v), WB_NAME[v]) },
-  varK: { label: () => `White balance VAR ${$('#engVarK').value} K`,
-    check: () => validK(+$('#engVarK').value) || 'Fill in a colour temperature from 2000 to 15000 K.',
-    run: async (send, c) => {
-      const k = +$('#engVarK').value;
+  varK: { label: (v, b) => `White balance VAR ${varKOf(b).value} K`,
+    check: b => validK(+varKOf(b).value) || 'Fill in a colour temperature from 2000 to 15000 K.',
+    run: async (send, c, v, b) => {
+      const k = +varKOf(b).value;
       const m = engVerdict(await wbModeCmds(send, c.model, 'var')); if (m.bad) return m;
       const x = engVerdict(await setVarK(send, k), `VAR ${k} K`); if (x.bad) return x;
       const back = kelvinFrom((await send('cam', 'QSI:20'))?.body);
@@ -3215,6 +3081,9 @@ const ENG = {
       return engVerdict(await send('cam', 'OWS'), `AWB saved in ${v.toUpperCase()}`);
     } },
   abb: { label: () => 'Auto black balance', run: async (send) => engVerdict(await send('cam', 'OAS'), 'ABB started') },
+  nd: { label: v => `ND filter ${ND_NAME[v]}`, run: async (send, c, v) => engVerdict(await send('cam', 'OFT:' + v), ND_NAME[v]) },
+  day: { label: v => v === '1' ? 'Night mode' : 'Day mode', run: async (send, c, v) => engVerdict(await send('ptz', '#D6' + v), v === '1' ? 'Night' : 'Day') },
+  airis: { label: v => v === '1' ? 'Auto iris on' : 'Manual iris', run: async (send, c, v) => engVerdict(await send('ptz', '#D3' + v), v === '1' ? 'Auto iris' : 'Manual iris') },
   install: { label: v => v === '1' ? 'Installation hanging' : 'Installation desktop', confirm: () => 'The picture and the pan/tilt directions turn around. Some cameras restart.',
     run: async (send, c, v) => engVerdict(await send('ptz', '#INS' + v), v === '1' ? 'Hanging' : 'Desktop') },
   scope: { label: v => `Preset scope Mode ${'ABC'[v]}`,
@@ -3238,11 +3107,14 @@ const ENG = {
       return now.length ? (good === now.length ? { res: `${good} H.264 stream${good > 1 ? 's' : ''} ${v === '1' ? 'on' : 'off'}` } : { res: `${good} of ${now.length} streams ${v === '1' ? 'on' : 'off'}`, bad: true }) : { res: `${rs.filter(r => r?.ok).length} of ${paths.length} streams ${v === '1' ? 'on' : 'off'}` };
     } },
 };
-$('#engWbStore').onclick = () => armStore($('#engWbStore'), !$('#engWbStore').classList.contains('armed'), $('.e-white'), 'wb-storing');
+const ND_NAME = { 0: 'Clear', 1: '1/4', 2: '1/16', 3: '1/64' };
+const varKOf = b => b.closest('.live-block').querySelector('.var-k');
+$$('.wb-store').forEach(s => s.onclick = () => armStore(s, !s.classList.contains('armed'), s.closest('.live-block'), 'wb-storing'));
 async function engClick(btn) {
-  let kind = btn.dataset.eng; const v = btn.dataset.v;
-  if (kind === 'wb' && $('#engWbStore').classList.contains('armed')) {
-    armStore($('#engWbStore'), false, $('.e-white'), 'wb-storing');
+  let kind = btn.dataset.eng; const v = btn.dataset.v, P = engPage(btn);
+  const st = btn.closest('.live-block')?.querySelector('.wb-store');
+  if (kind === 'wb' && st?.classList.contains('armed')) {
+    armStore(st, false, st.closest('.live-block'), 'wb-storing');
     if (!['a', 'b'].includes(v)) return toast('Store works for A and B');
     kind = 'awbMem';
   }
@@ -3251,27 +3123,27 @@ async function engClick(btn) {
   const a = ENG[kind]; if (!a) return;
   if (!cams.length) return info('Choose cameras first', 'Select the cameras at the top of this page, or use a zone.');
   if (!state.bridgeOk && !(await checkBridge())) return;
-  const chk = a.check?.(); if (chk && chk !== true) return info('Check the value', esc(chk));
+  const chk = a.check?.(btn); if (chk && chk !== true) return info('Check the value', esc(chk));
   const label = a.label(v, btn);
   const warn = a.confirm?.(v) || (kind === 'awbMem' && 'Point the cameras at something white. Each camera switches to that memory and stores an auto white balance in it.');
   if (warn && !await ask({ title: `${label} on ${cams.length} camera${cams.length > 1 ? 's' : ''}?`, ok: label, danger: true, body: `<p>${esc(warn)}</p><p class="muted small">${cams.map(c => esc(camName(c))).join(', ')}</p>` })) return;
-  $('#tab-eng').classList.add('busy'); $('#engStatus').textContent = `${label}: ${cams.length} camera${cams.length > 1 ? 's' : ''}…`;
-  $('#engResultTitle').textContent = label;
+  $(P.tab).classList.add('busy'); $(P.status).textContent = `${label}: ${cams.length} camera${cams.length > 1 ? 's' : ''}…`;
+  $(P.title).textContent = label;
   const rows = await Promise.all(cams.map(async c => {
     const raw = [];
     const send = async (type, cmd) => { try { const r = (await batch(c, [{ type, cmd }], { delayMs: 0 }))[0]; raw.push(`${cmd} → ${r?.ok ? (r.body || '(empty)') : (r?.status === 401 ? '401' : r?.error || 'no answer')}`); return r; } catch (e) { raw.push(`${cmd} → ${e.message}`); return { ok: false, error: e.message }; } };
     const cgi = async (path, query, method) => { try { const r = (await batch(c, [{ type: 'cgi', path, query, method }], { delayMs: 0 }))[0]; raw.push(`${path} → ${r?.ok ? 'HTTP ' + r.status + ' ' + (r.body || '').slice(0, 60) : (r?.error || 'no answer')}`); return r; } catch (e) { raw.push(`${path} → ${e.message}`); return { ok: false }; } };
     try { return { c, raw, ...(await a.run(send, c, v, btn, cgi)) }; } catch (e) { return { c, raw, res: e.message, bad: true }; }
   }));
-  $('#tab-eng').classList.remove('busy');
+  $(P.tab).classList.remove('busy');
   const ok = rows.filter(r => !r.bad).length;
-  $('#engStatus').textContent = `${ok} of ${rows.length} done · ${new Date().toLocaleTimeString('en-GB')}`;
-  $('#engResult').innerHTML = `<table class="tbl dense eng-res"><thead><tr><th>Camera</th><th>IP</th><th>Result</th><th>Camera's answer</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(camName(r.c))}</td><td class="mono small">${esc(r.c.ip)}</td><td class="${r.bad ? 'warn-text' : 'ok-text'}">${esc(r.res)}</td><td class="mono raw">${r.raw.map(esc).join('<br>')}</td></tr>`).join('')}</tbody></table>`;
+  $(P.status).textContent = `${ok} of ${rows.length} done · ${new Date().toLocaleTimeString('en-GB')}`;
+  $(P.res).innerHTML = `<table class="tbl dense eng-res"><thead><tr><th>Camera</th><th>IP</th><th>Result</th><th>Camera's answer</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(camName(r.c))}</td><td class="mono small">${esc(r.c.ip)}</td><td class="${r.bad ? 'warn-text' : 'ok-text'}">${esc(r.res)}</td><td class="mono raw">${r.raw.map(esc).join('<br>')}</td></tr>`).join('')}</tbody></table>`;
   log(`Engineering: ${label}: ${ok}/${rows.length} ok`);
   engReadAfter();
   if (live.cam && cams.includes(live.cam)) liveRead();
 }
-$$('#tab-eng .eng-tiles [data-eng]').forEach(b => b.onclick = () => engClick(b));
+$$('#tab-eng .eng-tiles [data-eng], #tab-shade .sh-tiles [data-eng]').forEach(b => b.onclick = () => engClick(b));
 // Feedback on the tiles: a button lights up when every selected camera is in that state, and gets a dashed edge when
 // only some of them are. Read when the page opens or the selection changes, right after an action (and again a few
 // seconds later: a camera that powers on takes a while), and otherwise only every 30 s, to see changes made with a
@@ -3279,9 +3151,9 @@ $$('#tab-eng .eng-tiles [data-eng]').forEach(b => b.onclick = () => engClick(b))
 // given up after about a second and does not hold up the others.
 const ENG_WB_Q = { '0': 'auto', '9': 'var', '2': 'a', '3': 'b', '4': 'k32', '5': 'k56' }; // QAW answers (A = 2, B = 3)
 const ENG_READ = [{ type: 'cam', cmd: 'QIS' }, { type: 'cam', cmd: 'QAW' }, { type: 'cam', cmd: 'QLR' }, { type: 'cam', cmd: 'QLG' },
-  { type: 'cam', cmd: 'QBR' }, { type: 'cam', cmd: 'QSV' }, { type: 'ptz', cmd: '#FS1' }, { type: 'ptz', cmd: '#FS2' }, { type: 'ptz', cmd: '#RER' }, { type: 'cam', cmd: 'QUS' }, { type: 'cam', cmd: 'QSF' }];
+  { type: 'cam', cmd: 'QBR' }, { type: 'cam', cmd: 'QSV' }, { type: 'ptz', cmd: '#FS1' }, { type: 'ptz', cmd: '#FS2' }, { type: 'ptz', cmd: '#RER' }, { type: 'cam', cmd: 'QUS' }, { type: 'cam', cmd: 'QSF' }, { type: 'cam', cmd: 'QFT' }, { type: 'ptz', cmd: '#D6' }, { type: 'ptz', cmd: '#D3' }];
 const engFb = { res: {}, reading: new Set(), later: [] };
-const engActive = () => $('#tab-eng')?.classList.contains('active') && document.visibilityState === 'visible';
+const engActive = () => !!engTabNow() && document.visibilityState === 'visible';
 async function engReadCam(c) {
   if (engFb.reading.has(c.ip)) return;
   engFb.reading.add(c.ip);
@@ -3290,10 +3162,10 @@ async function engReadCam(c) {
     const r = !p?.ok ? [p] : [p, ...await batch(c, ENG_READ, { delayMs: 0, parallel: 4, timeout: 2 }).catch(() => [])];
     engFb.res[c.ip] = r;
   } finally { engFb.reading.delete(c.ip); }
-  if (!$('#tab-eng').classList.contains('busy')) engShowState();
+  if (!engTabNow()?.classList.contains('busy')) engShowState();
 }
 function engReadState() {
-  if (!$('#tab-eng')?.classList.contains('active') || $('#tab-eng').classList.contains('busy')) return;
+  const t = engTabNow(); if (!t || t.classList.contains('busy')) return;
   engCams().filter(c => !isCtrl(c)).forEach(c => engReadCam(c));
   engShowState();
 }
@@ -3311,18 +3183,20 @@ function engShowState() {
     const b = i => (r[i]?.ok ? (r[i].body || '').trim() : '');
     const p = b(0).toLowerCase(), ois = /^OIS:(\d)$/i.exec(b(1))?.[1];
     return { power: p === 'p1' ? '1' : p === 'p0' ? '0' : '', ois: ois == null ? '' : ois === '0' ? '0' : '1',
-      wb: ENG_WB_Q[/^OAW:(\w)$/i.exec(b(2))?.[1]] || '', R: /^OLR:([01])$/i.exec(b(3))?.[1] || '', G: /^OLG:([01])$/i.exec(b(4))?.[1] || '', bars: /^OBR:([01])$/i.exec(b(5))?.[1] || '', scene: (n => n == null ? '' : String(+n + 1))(/^OSF:(\d)/i.exec(b(11))?.[1]) };
+      wb: ENG_WB_Q[/^OAW:(\w)$/i.exec(b(2))?.[1]] || '', R: /^OLR:([01])$/i.exec(b(3))?.[1] || '', G: /^OLG:([01])$/i.exec(b(4))?.[1] || '', bars: /^OBR:([01])$/i.exec(b(5))?.[1] || '', scene: (n => n == null ? '' : String(+n + 1))(/^OSF:(\d)/i.exec(b(11))?.[1]),
+      nd: (/^OFT:([0-9A-F])$/i.exec(b(12))?.[1] || '').toUpperCase(), day: /^d6([01])$/i.exec(b(13))?.[1] || '', airis: /^d3([01])$/i.exec(b(14))?.[1] || '' };
   });
   const mark = (btn, key, want) => {
     const n = vals.filter(x => x[key] === want).length, all = vals.length > 0 && n === vals.length;
     btn.classList.toggle('on', all); btn.classList.toggle('mixed', n > 0 && !all); btn.setAttribute('aria-pressed', all ? 'true' : 'false');
   };
-  $$('#tab-eng [data-eng=power]').forEach(b => mark(b, 'power', b.dataset.v));
-  $$('#tab-eng [data-eng=ois]').forEach(b => mark(b, 'ois', b.dataset.v));
-  $$('#tab-eng [data-eng=bars]').forEach(b => mark(b, 'bars', b.dataset.v));
-  $$('#tab-eng [data-eng=scene]').forEach(b => mark(b, 'scene', b.dataset.v));
-  $$('#tab-eng [data-eng=wb]').forEach(b => mark(b, 'wb', b.dataset.v));
-  $$('#tab-eng [data-eng=tally]').forEach(b => mark(b, b.dataset.c, b.dataset.v));
+  $$('[data-eng=power]').forEach(b => mark(b, 'power', b.dataset.v));
+  $$('[data-eng=ois]').forEach(b => mark(b, 'ois', b.dataset.v));
+  $$('[data-eng=bars]').forEach(b => mark(b, 'bars', b.dataset.v));
+  $$('[data-eng=scene]').forEach(b => mark(b, 'scene', b.dataset.v));
+  $$('[data-eng=wb]').forEach(b => mark(b, 'wb', b.dataset.v));
+  $$('[data-eng=tally]').forEach(b => mark(b, b.dataset.c, b.dataset.v));
+  ['nd', 'day', 'airis'].forEach(k => $$(`[data-eng=${k}]`).forEach(b => mark(b, k, b.dataset.v)));
 }
 // Status tile: firmware, fans, last error and whether the camera menu is open, per selected camera (read only)
 function renderEngStatus(cams, res) {
@@ -3652,18 +3526,18 @@ async function wbSceneLive(el) {
   if (!cams.length) return info('Choose cameras first', 'Select the cameras at the top of this page, or use a zone.');
   if (!state.bridgeOk && !(await checkBridge())) return;
   const v = { ['wb' + n]: wb }; if (wb === 'var') v['k' + n] = w['k' + n];
-  await runSetup(cams, v, `White balance scene ${n}`);
+  await runSetup(cams, v, `White balance scene ${n}`, ENG_PAGES['tab-shade']);
 }
-async function runSetup(cams, v, title) {
-  $('#tab-eng').classList.add('busy'); $('#engResultTitle').textContent = title;
-  const progress = t => { $('#setupStatus').textContent = $('#engStatus').textContent = t; };
+async function runSetup(cams, v, title, P = ENG_PAGES['tab-eng']) {
+  $(P.tab).classList.add('busy'); $(P.title).textContent = title;
+  const progress = t => { $(P.form).textContent = $(P.status).textContent = t; };
   progress(`${title}: ${cams.length} camera${cams.length > 1 ? 's' : ''}…`);
   const rows = await applySetup(cams, v, progress);
-  $('#tab-eng').classList.remove('busy');
+  $(P.tab).classList.remove('busy');
   const ok = rows.filter(r => !r.bad).length;
   progress(`${title}: ${ok} of ${rows.length} camera${rows.length > 1 ? 's' : ''} done · ${new Date().toLocaleTimeString('en-GB')}`);
-  $('#engResult').innerHTML = `<table class="tbl dense eng-res"><thead><tr><th>Camera</th><th>IP</th><th>Result</th><th>Camera's answer</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(camName(r.c))}</td><td class="mono small">${esc(r.c.ip)}</td><td>${r.out.map(o => `<div class="${o.bad ? 'warn-text' : 'ok-text'}">${esc(o.t)}</div>`).join('')}</td><td class="mono small muted"><details><summary>${r.raw.length} commands</summary>${r.raw.map(esc).join('<br>')}</details></td></tr>`).join('')}</tbody></table>`;
-  $('#engResultCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  $(P.res).innerHTML = `<table class="tbl dense eng-res"><thead><tr><th>Camera</th><th>IP</th><th>Result</th><th>Camera's answer</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(camName(r.c))}</td><td class="mono small">${esc(r.c.ip)}</td><td>${r.out.map(o => `<div class="${o.bad ? 'warn-text' : 'ok-text'}">${esc(o.t)}</div>`).join('')}</td><td class="mono small muted"><details><summary>${r.raw.length} commands</summary>${r.raw.map(esc).join('<br>')}</details></td></tr>`).join('')}</tbody></table>`;
+  $(P.card).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   log(`Engineering: ${title}: ${ok}/${rows.length} ok`);
   if (live.cam && cams.includes(live.cam)) liveRead();
   return rows;
@@ -3759,6 +3633,7 @@ async function refreshPage() {
     if (tab === 'cams') jobs.push(eipDiscover());
     await Promise.all(jobs.filter(Boolean));
     if (tab === 'eng') renderEng();
+    if (tab === 'shade') renderShade();
     if (tab === 'export') renderExport();
     if (tab === 'import') renderImports();
     toast('Refreshed');
@@ -4311,7 +4186,7 @@ const presetArmed = () => $('#presetStore').classList.contains('armed');
 const presetDelArmed = () => $('#presetDel').classList.contains('armed');
 $('#presetStore').onclick = () => { armStore($('#presetDel'), false, $('#presetGrid'), 'deleting'); armStore($('#presetStore'), !presetArmed(), $('#presetGrid')); };
 $('#presetDel').onclick = () => { armStore($('#presetStore'), false, $('#presetGrid')); armStore($('#presetDel'), !presetDelArmed(), $('#presetGrid'), 'deleting'); };
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { armStore($('#presetStore'), false, $('#presetGrid')); armStore($('#presetDel'), false, $('#presetGrid'), 'deleting'); armStore($('#liveWbStore'), false, $('.t-white'), 'wb-storing'); armStore($('#engWbStore'), false, $('.e-white'), 'wb-storing'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { armStore($('#presetStore'), false, $('#presetGrid')); armStore($('#presetDel'), false, $('#presetGrid'), 'deleting'); armStore($('#liveWbStore'), false, $('.t-white'), 'wb-storing'); $$('.wb-store').forEach(s => armStore(s, false, s.closest('.live-block'), 'wb-storing')); } });
 function renderPresets() {
   const page = +$('#presetPage').value || 0; const grid = $('#presetGrid');
   grid.innerHTML = Array.from({ length: PRESETS_PER_PAGE }, (_, i) => page * PRESETS_PER_PAGE + i + 1).filter(n => n <= 100).map(n => `<button data-preset="${n}">${n}</button>`).join('');
@@ -4638,3 +4513,179 @@ async function tlRun(run) {
   tlRender();
 }
 window.addEventListener('beforeunload', () => { for (const run of tl.runs.values()) if (run.state !== 'stopped') { run.state = 'stopped'; tlSpeedBack(run); } });
+
+/* ---- Shading: scene file settings for many cameras at once (idea and matrix tile: Tom Wislez) ---- */
+// Value tables for settings the catalog has none for (AW-UE150 family, from Panasonic's command list)
+const SH_DEC = {
+  'OSD:48': { kind: 'lin', lo: 0, hi: 100, vlo: -50, vhi: 50 }, // Picture level
+  'OGU': { kind: 'enum', map: { ...Object.fromEntries(Array.from({ length: 46 }, (_, i) => [i + 5, `${i - 3} dB`])), 128: 'AGC' } }, // AW-UE150: 05h = -3 dB, 08h = 0 dB, 32h = 42 dB, 80h = AGC
+  'OSA:30': { kind: 'lin', lo: 0x61, hi: 0x9F, vlo: -31, vhi: 31 }, // Master detail
+  'ODT': { kind: 'enum', map: { 0: 'Off', 1: 'On' } },
+  'OSD:3A': { kind: 'enum', map: { 0: 'Off', 1: 'Low', 2: 'High' } }, // DNR
+  'OSA:20': { kind: 'lin', lo: 0x22, hi: 0xB6, vlo: 70, vhi: 107, unit: '%' }, // Knee point, 0.25 % a step
+  'OSA:2A': { kind: 'lin', lo: 0, hi: 0x13, vlo: 90, vhi: 109, unit: '%' }, // White clip level
+  'OSE:31': { kind: 'enum', map: { 0: 'Normal', 1: 'EBU', 2: 'NTSC', 3: 'User' } }, // Matrix type (to be checked on a camera)
+  'OSJ:10': { kind: 'lin', lo: 0, hi: 300, vlo: -150, vhi: 150 }, // G pedestal, like R and B
+};
+const SH_DEC_FAMS = new Set(['UE150', 'UE150A', 'UE100', 'UE80']);
+const MX_CH = ['R', 'G', 'B'];
+const MX_CELL = { 'R-G': 'OSD:A4', 'R-B': 'OSD:A5', 'G-R': 'OSD:A6', 'G-B': 'OSD:A7', 'B-R': 'OSD:A8', 'B-G': 'OSD:A9' };
+const CC_ORDER = ['B_Mg', 'Mg', 'Mg_R', 'Mg_R_R', 'R', 'R_R_Yl', 'R_Yl', 'R_Yl_Yl', 'Yl', 'Yl_Yl_G', 'Yl_G', 'G', 'G_Cy', 'Cy', 'Cy_B', 'B'];
+const ccCmd = (sec, kind) => [...paramIndex.values()].find(p => p.name === `Color Correction ${sec} ${kind}`)?.cmd;
+const SH_TILES = [
+  { t: 'Iris and gain', f: ['ORS', 'OSD:48', 'OSJ:C0', 'OGU', 'OSI:28', 'OSD:69', 'OSA:65', 'OSJ:03'] },
+  { t: 'White and black', f: ['OSG:39', 'OSG:3A', 'OSI:25', 'OSJ:0C', 'OSJ:0F', 'ORP', 'OSJ:10', 'OBP', 'OSJ:11'] },
+  { t: 'Detail', f: ['ODT', 'OSA:30', 'OSJ:12', 'OSD:A1', 'OSD:A2', 'OSJ:13', 'OSG:3F', 'OSA:38', 'OSA:39', 'OSA:40', 'OSD:A3'] },
+  { t: 'Gamma, knee and white clip', f: ['OSA:6A', 'OSA:07', 'OSJ:1B', 'OSA:2D', 'OSA:20', 'OSA:24', 'OSG:97', 'OSA:2E', 'OSA:2A', 'OSD:3A'] },
+  { t: 'Matrix', matrix: true, f: ['OSE:31', 'OSJ:4F', ...Object.values(MX_CELL), ...CC_ORDER.flatMap(s => [ccCmd(s, 'Saturation'), ccCmd(s, 'Phase')]).filter(Boolean)] },
+];
+const SH_ORDER = SH_TILES.flatMap(t => t.f); // the order things are sent in: a mode before its values, the matrix type before the matrix
+const shVal = () => store.get('shForm', {});
+const shDec = (cmd, fam) => paramIndex.get(cmd)?.dec || (SH_DEC_FAMS.has(fam || 'UE150') ? SH_DEC[cmd] : null);
+const shName = cmd => (paramIndex.get(cmd)?.name || cmd).replace(/^Color Correction /, '').replace(/\s*\[[^\]]*\]\s*$/, '');
+// how many hex digits the camera uses: from the standard scene files, else from the range
+function shWidth(fam, cmd) {
+  for (const f of [fam, 'UE150']) { const r = window.BASE_SCENES?.[f]?.['1']?.params?.find(x => x.cmd === cmd)?.raw; if (r) return r.length - cmd.length - 1; }
+  const d = shDec(cmd, fam); if (!d) return 2;
+  return d.kind === 'enum' ? (Math.max(...Object.keys(d.map).map(Number)) > 15 ? 2 : 1) : Math.max(2, Math.max(d.lo, d.hi).toString(16).length);
+}
+const shStep = d => d.kind === 'lin' ? Math.min(1, Math.abs((d.vhi - d.vlo) / (d.hi - d.lo))) : 1;
+function shToData(d, value, width) {
+  let x;
+  if (d.kind === 'enum') x = parseInt(value, 10);
+  else { const v = Number(value); if (!Number.isFinite(v)) return null; x = Math.round(d.lo + (v - d.vlo) * (d.hi - d.lo) / (d.vhi - d.vlo)); x = Math.min(Math.max(x, Math.min(d.lo, d.hi)), Math.max(d.lo, d.hi)); }
+  return Number.isFinite(x) ? x.toString(16).toUpperCase().padStart(width, '0') : null;
+}
+function shFromData(d, data) {
+  const x = parseInt(data, 16); if (!Number.isFinite(x)) return '';
+  if (d.kind === 'enum') return String(x) in d.map ? String(x) : '';
+  if (x < Math.min(d.lo, d.hi) || x > Math.max(d.lo, d.hi)) return ''; // outside the range: not a value this table knows
+  const st = shStep(d), v = d.vlo + (x - d.lo) * (d.vhi - d.vlo) / (d.hi - d.lo);
+  return String(+(Math.round(v / st) * st).toFixed(2));
+}
+const shLabel = (d, v) => d.kind === 'enum' ? (d.map[v] ?? v) : `${+v > 0 && d.vlo < 0 ? '+' : ''}${v}${d.unit || ''}`;
+// the settings the selected cameras have (all of them while nothing is selected)
+function shAvail() {
+  const cams = engCams().filter(c => !isCtrl(c));
+  if (!cams.length) return new Set(paramsFor({ model: 'AW-UE150' }).map(p => p.cmd));
+  return new Set(cams.flatMap(c => paramsFor(c).filter(p => shDec(p.cmd, profileFor(c.model).fam)).map(p => p.cmd)));
+}
+function shField(cmd, v, label) {
+  const d = shDec(cmd), val = v[cmd] ?? '';
+  if (!d) return '';
+  const input = d.kind === 'enum'
+    ? `<select data-cmd="${cmd}" aria-label="${esc(shName(cmd))}"><option value="">–</option>${Object.entries(d.map).map(([k, l]) => `<option value="${k}" ${val === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+    : `<input type="number" class="mono" data-cmd="${cmd}" min="${Math.min(d.vlo, d.vhi)}" max="${Math.max(d.vlo, d.vhi)}" step="${shStep(d)}" placeholder="–" value="${esc(val)}" aria-label="${esc(shName(cmd))}" title="${Math.min(d.vlo, d.vhi)} to ${Math.max(d.vlo, d.vhi)}${d.unit || ''}">`;
+  return label === false ? input : `<label class="setup-row${val !== '' ? ' set' : ''}"><span>${esc(label || shName(cmd))}</span>${input}</label>`;
+}
+function shRenderForm() {
+  const v = shVal(), have = shAvail();
+  const tiles = SH_TILES.map(t => {
+    const f = t.f.filter(c => have.has(c));
+    if (!f.length) return '';
+    if (!t.matrix) return `<div class="live-block sh-tile"><h3>${esc(t.t)}</h3>${f.map(c => shField(c, v)).join('')}</div>`;
+    const cells = Object.values(MX_CELL).some(c => have.has(c)) ? `<div class="mx-grid">${MX_CH.map(r => MX_CH.map(col => r === col ? '<span class="mx-diag">–</span>' : have.has(MX_CELL[r + '-' + col]) ? `<label class="mx-cell"><span>${r}-${col}</span>${shField(MX_CELL[r + '-' + col], v, false)}</label>` : '<span></span>').join('')).join('')}</div>` : '';
+    const secs = CC_ORDER.filter(s => have.has(ccCmd(s, 'Saturation')));
+    const ccSet = secs.filter(s => (v[ccCmd(s, 'Saturation')] ?? '') !== '' || (v[ccCmd(s, 'Phase')] ?? '') !== '').length;
+    const cc = secs.length ? `<details class="cc-block" ${store.get('shCcOpen', false) ? 'open' : ''}><summary>Color correction <span class="muted small">${secs.length} colours${ccSet ? ` · ${ccSet} filled in` : ''}</span></summary><table class="tbl dense"><thead><tr><th>Colour</th><th>Saturation</th><th>Phase</th></tr></thead><tbody>${secs.map(s => `<tr><td class="mono">${esc(s)}</td><td>${shField(ccCmd(s, 'Saturation'), v, false)}</td><td>${have.has(ccCmd(s, 'Phase')) ? shField(ccCmd(s, 'Phase'), v, false) : ''}</td></tr>`).join('')}</tbody></table></details>` : '';
+    return `<div class="live-block sh-tile sh-matrix"><h3>${esc(t.t)}</h3>${['OSE:31', 'OSJ:4F'].filter(c => have.has(c)).map(c => shField(c, v)).join('')}<p class="hint small">The values R-G … B-G only count when Matrix type is User.</p>${cells}${cc}</div>`;
+  }).join('');
+  $('#shForm').innerHTML = tiles || '<p class="muted">The selected cameras have none of these settings.</p>';
+  $('#shForm .cc-block')?.addEventListener('toggle', e => store.set('shCcOpen', e.target.open));
+  $$('#shForm [data-cmd]').forEach(el => el.onchange = () => {
+    const t = shVal(), x = el.value.trim();
+    if (x !== '') t[el.dataset.cmd] = x; else delete t[el.dataset.cmd];
+    store.set('shForm', t); shRenderForm();
+  });
+  const n = Object.keys(v).filter(c => have.has(c)).length;
+  $('#shFormStatus').textContent = n ? `${n} setting${n > 1 ? 's' : ''} chosen` : 'Nothing chosen yet';
+}
+function renderShade() {
+  renderCamPick($('#shCams'), $('#shZones'), renderShade);
+  $('#shScene').value = store.get('shScene', '');
+  shRenderForm();
+}
+$('#shScene').onchange = () => store.set('shScene', $('#shScene').value);
+$('#shClear').onclick = () => { store.set('shForm', {}); shRenderForm(); };
+// go to scene n (if asked), do the work, and back to the scene the camera was in
+async function shInScene(c, n, work, progress = () => {}) {
+  if (!n) return work();
+  if (n > (profileFor(c.model).scenes || 4)) throw new Error(`This camera has no scene ${n}`);
+  const orig = +(await getScene(c));
+  if (orig !== n) { progress(`${camName(c)}: to scene ${n}…`); await switchScene(c, n); }
+  try { return await work(); } finally { if (orig && orig !== n) { progress(`${camName(c)}: back to scene ${orig}…`); await switchScene(c, orig); c.scene = orig; } }
+}
+$('#shRead').onclick = async () => {
+  if (!camsOnly().length) return info('No cameras yet', 'Add cameras on the Cameras page first.');
+  const first = engCams()[0] || camsOnly()[0], n = +$('#shScene').value || 0;
+  const ok = await ask({ title: 'Read the shading of a camera', ok: 'Read', body: `<label>Camera <select id="shReadCam">${camsOnly().map(c => `<option value="${esc(c.ip)}" ${c === first ? 'selected' : ''}>${esc(camName(c))} – ${esc(c.ip)}</option>`).join('')}</select></label>
+    <p class="hint">The form gets the camera's current values${n ? ` of scene ${n} (the camera switches to it for a moment and back)` : ' of the scene it is in now'}; nothing changes on the camera. Then select the cameras that should get the same and choose Apply.</p>` });
+  if (!ok) return;
+  const cam = state.cameras.find(x => x.ip === $('#shReadCam').value);
+  if (!state.bridgeOk && !(await checkBridge())) return;
+  const say = t => { $('#shFormStatus').textContent = t; };
+  $('#tab-shade').classList.add('busy'); say(`Reading ${camName(cam)}…`);
+  try {
+    if (!cam.model) await identify(cam);
+    const fam = profileFor(cam.model).fam, params = paramsFor(cam).filter(p => SH_ORDER.includes(p.cmd) && shDec(p.cmd, fam));
+    const read = await shInScene(cam, n, () => readParams(cam, params), say);
+    const v = {};
+    for (const r of read) if (r.raw) { const x = shFromData(shDec(r.p.cmd, fam), dataPart(r.p.cmd, r.raw)); if (x !== '') v[r.p.cmd] = x; }
+    if (!Object.keys(v).length) throw new Error(read.find(r => r.err)?.err || 'the camera gave no values');
+    store.set('shForm', v); shRenderForm();
+    say(`${Object.keys(v).length} settings read from ${camName(cam)}${n ? `, scene ${n}` : ''}`);
+    log(`Shading: form filled from ${cam.ip}${n ? ` scene ${n}` : ''} (${Object.keys(v).length} settings)`);
+  } catch (e) { say(`Reading ${camName(cam)} failed: ${e.message}`); }
+  $('#tab-shade').classList.remove('busy');
+};
+// one camera: send only what differs, then read every value back
+async function shApplyCam(c, v, n, progress) {
+  const raw = [], out = [];
+  let lost = false;
+  const send = async (type, cmd) => { if (lost) return { ok: false, unreachable: true }; try { const r = (await batch(c, [{ type, cmd }], { delayMs: 0 }))[0]; if (r?.unreachable) lost = true; raw.push(`${cmd} → ${r?.ok ? (r.body || '(empty)') : (r?.status === 401 ? '401' : r?.error || 'no answer')}`); return r; } catch (e) { raw.push(`${cmd} → ${e.message}`); return { ok: false, error: e.message }; } };
+  const okBody = r => r?.ok && !isErr(r.body);
+  try { if (!c.model) await identify(c); } catch { return { c, raw, out: [{ bad: true, t: 'Not reachable' }] }; }
+  const fam = profileFor(c.model).fam, have = new Map(paramsFor(c).map(p => [p.cmd, p]));
+  const plan = SH_ORDER.filter(cmd => (v[cmd] ?? '') !== '');
+  const todo = plan.filter(cmd => have.has(cmd) && shDec(cmd, fam)), skip = plan.filter(cmd => !todo.includes(cmd));
+  if (!todo.length) return { c, raw, out: [{ bad: true, t: 'None of the chosen settings is on this camera' }] };
+  try {
+    await shInScene(c, n, async () => {
+      for (const cmd of todo) {
+        if (lost) break;
+        const p = have.get(cmd), d = shDec(cmd, fam), want = shToData(d, v[cmd], shWidth(fam, cmd));
+        if (want == null) { out.push({ bad: true, t: `${shName(cmd)}: no valid value` }); continue; }
+        const read = async () => { const r = await send(p.t, p.q); const b = (r?.body || '').trim(); return okBody(r) && b.toUpperCase().startsWith(cmd + ':') ? b.slice(cmd.length + 1) : null; };
+        let now = await read();
+        if (now == null || parseInt(now, 16) !== parseInt(want, 16)) {
+          const r = await send(p.t, `${cmd}:${want}`);
+          if (!okBody(r)) { out.push({ bad: true, t: `${shName(cmd)}: ${engVerdict(r).res}` }); continue; }
+          await sleep(cmd === 'OSE:31' ? 1500 : 120); now = await read();
+        }
+        out.push(now != null && parseInt(now, 16) === parseInt(want, 16) ? { t: `${shName(cmd)}: ${shLabel(d, v[cmd])}` } : { bad: true, t: `${shName(cmd)}: reads ${now == null ? '?' : shLabel(d, shFromData(d, now))}` });
+      }
+    }, progress);
+  } catch (e) { out.push({ bad: true, t: e.message }); }
+  if (lost) out.push({ bad: true, t: 'The camera stopped answering. The rest was not sent.' });
+  if (skip.length) out.push({ note: true, t: `Not on this camera: ${skip.map(shName).join(', ')}` });
+  return { c, raw, out };
+}
+$('#shApply').onclick = async () => {
+  const cams = engCams().filter(c => !isCtrl(c)), have = shAvail(), v = Object.fromEntries(Object.entries(shVal()).filter(([k, x]) => have.has(k) && x !== ''));
+  if (!cams.length) return info('Choose cameras first', 'Select the cameras at the top of this page, or use a zone.');
+  if (!Object.keys(v).length) return info('Nothing to send', 'Choose at least one setting first, or fill the form with Read from a camera….');
+  if (!state.bridgeOk && !(await checkBridge())) return;
+  const n = +$('#shScene').value || 0, where = n ? `scene ${n}` : 'the active scene', P = ENG_PAGES['tab-shade'];
+  const title = `Shading: ${Object.keys(v).length} setting${Object.keys(v).length > 1 ? 's' : ''} in ${where}`;
+  const say = t => { $(P.form).textContent = $(P.status).textContent = t; };
+  $(P.tab).classList.add('busy'); $(P.title).textContent = title; say(`${title}: ${cams.length} camera${cams.length > 1 ? 's' : ''}…`);
+  const rows = await Promise.all(cams.map(c => shApplyCam(c, v, n, say)));
+  $(P.tab).classList.remove('busy');
+  const ok = rows.filter(r => !r.out.some(o => o.bad)).length;
+  say(`${title}: ${ok} of ${rows.length} camera${rows.length > 1 ? 's' : ''} done · ${new Date().toLocaleTimeString('en-GB')}`);
+  $(P.res).innerHTML = `<table class="tbl dense eng-res"><thead><tr><th>Camera</th><th>IP</th><th>Result</th><th>Camera's answer</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(camName(r.c))}</td><td class="mono small">${esc(r.c.ip)}</td><td>${r.out.map(o => `<div class="${o.bad ? 'warn-text' : o.note ? 'muted' : 'ok-text'}">${esc(o.t)}</div>`).join('')}</td><td class="mono small muted"><details><summary>${r.raw.length} commands</summary>${r.raw.map(esc).join('<br>')}</details></td></tr>`).join('')}</tbody></table>`;
+  $(P.card).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  log(`${title}: ${ok}/${rows.length} ok`);
+  engReadAfter();
+  if (live.cam && cams.includes(live.cam)) liveRead();
+};

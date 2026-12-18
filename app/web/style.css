@@ -611,12 +611,23 @@ body:not(.expert) #camTable th:nth-child(7),body:not(.expert) #camTable td:nth-c
 .tl-resume input{width:16px;height:16px;flex:none;margin:0}
 .tl-resume.off{opacity:.4;cursor:not-allowed;pointer-events:none}
 .tl-total{margin:12px 0 4px;font-weight:600}
-
-
-
-
+/* Shading */
+.sh-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"white scene wbs" "white black wbs" "iris day nd";gap:10px;margin-bottom:16px}
+.sh-tiles .live-block{margin:0}.sh-tiles .s-white{grid-area:white}.sh-tiles .s-scene{grid-area:scene}.sh-tiles .s-black{grid-area:black}.sh-tiles .s-wbscene{grid-area:wbs}.sh-tiles .s-iris{grid-area:iris}.sh-tiles .s-day{grid-area:day}.sh-tiles .s-nd{grid-area:nd}
+.sh-tiles .hold-row{flex-wrap:wrap}.sh-tiles .hold-row button{flex:1 1 auto}.sh-tiles .hint{margin:0 0 8px}
+.sh-tiles .s-scene .live-scenes{grid-template-columns:repeat(4,minmax(0,1fr))}
+.sh-tiles button:active{background:var(--accent);border-color:var(--accent)}
+#tab-shade.busy .sh-tiles,#tab-shade.busy #shFormCard{opacity:.6;pointer-events:none}
+.sh-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;align-items:start}
+.sh-form .live-block{margin:0}
+.sh-form .setup-row input[type=number]{width:110px;text-align:right}
+label.inline-lab{display:flex;flex-direction:row;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin:0}
+.inline-lab select{width:auto}
 .mx-grid{display:grid;grid-template-columns:repeat(3,90px);gap:10px;margin:12px 0;align-items:end}
 .mx-cell{display:flex;flex-direction:column;gap:4px;font-size:12px}
-.mx-cell span{color:var(--muted,#888)}
-.mx-in{width:90px;text-align:center}
-.mx-diag{text-align:center;color:var(--muted,#888);padding-bottom:8px}
+.mx-cell span{color:var(--muted)}
+.mx-cell input,.cc-block input{width:90px;text-align:center}
+.mx-diag{text-align:center;color:var(--muted);padding-bottom:8px}
+.cc-block summary{cursor:pointer;font-weight:600;margin:6px 0}
+.cc-block .tbl{max-width:420px}
+@media (max-width:900px){.sh-tiles{grid-template-columns:minmax(0,1fr);grid-template-areas:"scene" "white" "black" "wbs" "iris" "day" "nd"}}

@@ -36,7 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 APP_NAME = "Panasonic Toolbox"
-VERSION = "2.51.2"
+VERSION = "2.52.0"
 DEFAULT_PORT = 8765
 
 
