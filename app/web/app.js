@@ -169,6 +169,150 @@ function decode(p, raw) {
   return '';
 }
 
+function encode(p, value) {
+  const d = p?.dec;
+  if (!d || d.kind !== 'lin') return '';
+  const v = Number(value);
+  if (!Number.isFinite(v)) return '';
+  let x = Math.round(d.lo + (v - d.vlo) * (d.hi - d.lo) / (d.vhi - d.vlo));
+  x = Math.min(Math.max(x, Math.min(d.lo, d.hi)), Math.max(d.lo, d.hi));
+  return x.toString(16).toUpperCase().padStart(2, '0');
+}
+
+const MATRIX_CMDS = ['OSD:A4', 'OSD:A5', 'OSD:A6', 'OSD:A7', 'OSD:A8', 'OSD:A9'];
+
+async function readMatrix(cam) {
+  const have = new Set(paramsFor(cam).map(p => p.cmd));
+  const params = ['OSE:31', ...MATRIX_CMDS].filter(c => have.has(c)).map(c => paramIndex.get(c));
+  const read = await readParams(cam, params);
+  const out = {};
+  for (const r of read) {
+    out[r.p.cmd] = r.raw
+      ? { raw: r.raw, value: decode(r.p, r.raw), data: dataPart(r.p.cmd, r.raw) }
+      : { err: r.err };
+  }
+  return out;
+}
+
+async function readCc(cam) {
+  if (profileFor(cam.model).fam === 'UE160') return {};
+  const list = paramsFor(cam).map(p => ({ p, m: /^Color Correction (.+) (Saturation|Phase)$/.exec(p.name) })).filter(x => x.m);
+  const read = await readParams(cam, list.map(x => x.p));
+  const out = {};
+  read.forEach((r, i) => { out[list[i].m[1] + '|' + list[i].m[2]] = r.raw ? decode(r.p, r.raw) : ''; });
+  return out;
+}
+
+const MX_CH = ['R', 'G', 'B'];
+const MX_CELL = { 'R-G': 'OSD:A4', 'R-B': 'OSD:A5', 'G-R': 'OSD:A6', 'G-B': 'OSD:A7', 'B-R': 'OSD:A8', 'B-G': 'OSD:A9' };
+let mxReadCam = null;
+const mxCams = () => engCams().length ? engCams() : (mxReadCam ? [mxReadCam] : []);
+
+
+function renderMatrixGrid() {
+  const cams = mxCams();
+  const has = cmd => cams.some(c => paramsFor(c).some(p => p.cmd === cmd));
+  const hasType = cams.some(c => paramsFor(c).some(p => p.cmd === 'OSE:31' && p.name === 'Matrix Type'));
+  const old = Object.fromEntries($$('#mxGrid input').map(i => [i.dataset.cmd, i.value]));
+  $('#mxType').closest('label').classList.toggle('hidden', !hasType);
+  $('#mxGrid').innerHTML = has('OSD:A4')
+    ? MX_CH.map(r => MX_CH.map(c => {
+        if (r === c) return '<span class="mx-diag">–</span>';
+        const cmd = MX_CELL[r + '-' + c], d = paramIndex.get(cmd).dec;
+        return `<label class="mx-cell"><span>${r}-${c}</span><input type="number" class="mx-in mono" data-cmd="${cmd}" min="${d.vlo}" max="${d.vhi}" step="1" placeholder="–" value="${esc(old[cmd] ?? '')}" title="Matrix(${r}-${c})"></label>`;
+      }).join('')).join('')
+    : '<p class="muted small">The selected cameras have no matrix coefficients.</p>';
+  renderCcTable();
+  updateMxEnabled();
+ }
+
+const CC_ORDER = ['B_Mg', 'Mg', 'Mg_R', 'Mg_R_R', 'R', 'R_R_Yl', 'R_Yl', 'R_Yl_Yl', 'Yl', 'Yl_Yl_G', 'Yl_G', 'G', 'G_Cy', 'Cy', 'Cy_B', 'B'];
+
+function ccSectors(cams) {
+  const set = new Set();
+  for (const c of cams) {
+    if (profileFor(c.model).fam === 'UE160') continue;
+    for (const p of paramsFor(c)) { const m = /^Color Correction (.+) Saturation$/.exec(p.name); if (m) set.add(m[1]); }
+  }
+  const rank = s => CC_ORDER.indexOf(s) < 0 ? 99 : CC_ORDER.indexOf(s);
+  return [...set].sort((a, b) => rank(a) - rank(b));
+}
+
+function renderCcTable() {
+  const secs = ccSectors(mxCams());
+  const old = Object.fromEntries($$('#ccTable input').map(i => [i.dataset.sec + '|' + i.dataset.kind, i.value]));
+  $('#ccBlock').classList.toggle('hidden', !secs.length);
+  const cell = (s, k) => `<td><input type="number" class="mx-in mono" data-sec="${s}" data-kind="${k}" min="-63" max="63" step="1" placeholder="–" value="${esc(old[s + '|' + k] ?? '')}"></td>`;
+  $('#ccTable tbody').innerHTML = secs.map(s => `<tr><td class="mono">${esc(s)}</td>${cell(s, 'Saturation')}${cell(s, 'Phase')}</tr>`).join('');
+}
+
+$('#mxRead').onclick = async () => {
+  if (!camsOnly().length) return info('No cameras yet', 'Add cameras on the Cameras page first.');
+  const first = engCams()[0] || camsOnly()[0];
+  const ok = await ask({ title: 'Read the matrix of a camera', ok: 'Read', body: `<label>Camera <select id="mrCam">${camsOnly().map(c => `<option value="${esc(c.ip)}" ${c === first ? 'selected' : ''}>${esc(camName(c))} – ${esc(c.ip)}</option>`).join('')}</select></label>
+    <p class="hint">The form gets the camera's current values; nothing changes on the camera. Then select the cameras that should get the same and choose Apply.</p>` });
+  if (!ok) return;
+  const cam = state.cameras.find(x => x.ip === $('#mrCam').value);
+  mxReadCam = cam; renderMatrixGrid();
+  if (!state.bridgeOk && !(await checkBridge())) return;
+  $('#mxStatus').textContent = 'Reading…';
+  try {
+    const m = await readMatrix(cam);
+    const res = Object.values(m);
+    if (res.length && res.every(r => r.err)) throw new Error(res[0].err);
+    if (m['OSE:31']?.data) $('#mxType').value = String(parseInt(m['OSE:31'].data, 16));
+    $$('#mxGrid input').forEach(i => { const r = m[i.dataset.cmd]; i.value = r?.value ? String(Number(r.value)) : ''; });
+    updateMxEnabled();
+    $('#mxFrom').textContent = 'from ' + camName(cam);
+    const cc = await readCc(cam);
+    $$('#ccTable input').forEach(i => { const v = cc[i.dataset.sec + '|' + i.dataset.kind]; i.value = v ? String(Number(v)) : ''; });
+    $('#mxStatus').textContent = '';
+  } catch (e) { $('#mxStatus').textContent = e.message; }
+};
+
+$('#mxApply').onclick = async () => {
+  const cams = engCams();
+  if (!cams.length) return info('Choose cameras', 'Tick at least one camera above first.');
+  const type = $('#mxType').value;
+  const userMode = type === '3';
+  const vals = $$('#mxGrid input').filter(i => userMode && i.value !== '').map(i => ({ cmd: i.dataset.cmd, v: i.value }));
+  const ccVals = $$('#ccTable input').filter(i => userMode && i.value !== '').map(i => ({ sec: i.dataset.sec, kind: i.dataset.kind, v: i.value }));
+  if (type === '' && !vals.length && !ccVals.length) return info('Nothing to send', 'Fill in a matrix type or a value first.');
+  $('#mxStatus').textContent = 'Sending…';
+  const lines = [];
+  for (const cam of cams) {
+
+    const pl = paramsFor(cam), have = new Set(pl.map(p => p.cmd));
+    const items = [];
+    if (type !== '' && pl.find(p => p.cmd === 'OSE:31')?.name === 'Matrix Type') items.push({ type: 'cam', cmd: 'OSE:31:' + type });
+    for (const x of vals) if (have.has(x.cmd)) items.push({ type: 'cam', cmd: x.cmd + ':' + encode(paramIndex.get(x.cmd), x.v) });
+    if (profileFor(cam.model).fam !== 'UE160') for (const i of ccVals) {
+      const p = pl.find(x => x.name === `Color Correction ${i.sec} ${i.kind}`);
+      if (p) items.push({ type: 'cam', cmd: p.cmd + ':' + encode(p, i.v) });
+    }
+    if (!items.length) { lines.push(`${camName(cam)}: nothing to send (not supported)`); continue; }
+    const res = await batch(cam, items);
+    const bad = res.map((r, i) => ({ v: engVerdict(r), cmd: items[i].cmd })).filter(z => z.v.bad);
+    lines.push(`${camName(cam)}: ` + (bad.length ? bad.map(z => `${z.cmd} ${z.v.res}`).join('; ') : `${items.length} sent`));
+  }
+  $('#mxStatus').textContent = lines.join(' · ');
+};
+
+$('#mxClear').onclick = () => {
+  $$('#mxGrid input, #ccTable input').forEach(i => i.value = '');
+  $('#mxType').value = '';
+  $('#mxFrom').textContent = '';
+  $('#mxStatus').textContent = '';
+  updateMxEnabled();
+};
+
+function updateMxEnabled() {
+  const t = $('#mxType').value;
+  $('#mxFields').classList.toggle('hidden', $('#mxType').value !== '3');
+}
+$('#mxType').onchange = updateMxEnabled;
+
+
 /* ------------------------------------------------------------------ bridge */
 const TOKEN = document.querySelector('meta[name="ps-token"]')?.content || '';
 let tokenReloaded = false;
@@ -3015,6 +3159,7 @@ const setSelection = ips => { const on = new Set(ips); state.cameras.forEach(c =
 const engCams = () => { const on = engSel(); return state.cameras.filter(c => on.has(c.ip)); };
 function renderEng() {
   if (typeof renderEngInit === 'function') setTimeout(renderEngInit);
+  setTimeout(renderMatrixGrid, 0);
   const on = engSel();
   $('#engCams').innerHTML = camsOnly().length ? camsOnly().map(c => `<label class="check"><input type="checkbox" value="${esc(c.ip)}" ${on.has(c.ip) ? 'checked' : ''}> ${esc(camName(c))} <span class="mono muted">${esc(c.ip)}</span>${c.statusKind === 'err' ? ' <span class="warn-text small">offline</span>' : ''}</label>`).join('') : '<span class="muted">Add cameras on the Cameras page first.</span>';
   const save = () => { setSelection($$('#engCams label:not(.selall-row) input:checked').map(x => x.value)); renderEng(); };

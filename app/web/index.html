@@ -303,6 +303,21 @@
     <div class="setup-grid" id="setupForm"></div>
     <div class="card-foot"><button id="setupApply">Apply to the selected cameras</button><button class="ghost" id="setupSaveEng" title="Keep what is in this form as the engineering file, to put on cameras from the Restore page and to back up">Save as engineering file</button><span class="muted small" id="setupStatus"></span></div>
   </div>
+  <div class="card" id="matrixCard">
+    <div class="row between wrap"><h2>Matrix</h2><span class="row"><span class="muted small" id="mxFrom"></span><button class="ghost small" id="mxRead" title="Fill this form with the matrix of the first selected camera">Read from a camera</button><button class="ico" id="mxClear" title="Clear the form (every setting back to –)" aria-label="Clear the form"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M5.5 6l.8 10.5h7.4L14.5 6"/></svg></button></span></div>
+    <p class="hint">Linear matrix of the selected cameras. A dash leaves a setting as it is. Values only take effect when Matrix type is User.</p>
+    <label class="w140">Matrix type
+      <select id="mxType"><option value="">–</option><option value="0">Normal</option><option value="1">EBU</option><option value="2">NTSC</option><option value="3">User</option></select>
+    </label>
+    <div id="mxFields">
+      <div class="mx-grid" id="mxGrid"></div>
+      <div id="ccBlock">
+        <h3 class="mt">Color correction</h3>
+        <table class="tbl dense" id="ccTable"><thead><tr><th>Color</th><th>Saturation</th><th>Phase</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+    <div class="card-foot"><button id="mxApply">Apply to the selected cameras</button><span class="muted small" id="mxStatus"></span></div>
+  </div>
   <div class="eng-tiles">
     <div class="live-block e-power"><h3>Power</h3><div class="hold-row"><button data-eng="power" data-v="1">On</button><button data-eng="power" data-v="0">Standby</button></div></div>
     <div class="live-block e-scene"><h3>Scene file</h3><div class="live-scenes"><button data-eng="scene" data-v="1" title="Load scene file 1 on the selected cameras">Scene 1</button><button data-eng="scene" data-v="2" title="Load scene file 2 on the selected cameras">Scene 2</button><button data-eng="scene" data-v="3" title="Load scene file 3 on the selected cameras">Scene 3</button><button data-eng="scene" data-v="4" title="Load scene file 4 on the selected cameras">Scene 4</button></div></div>
