@@ -4655,19 +4655,43 @@ async function shApplyCam(c, v, n, progress) {
   if (!todo.length) return { c, raw, out: [{ bad: true, t: 'None of the chosen settings is on this camera' }] };
   try {
     await shInScene(c, n, async () => {
-      for (const cmd of todo) {
-        if (lost) break;
+      const same = (x, y) => x != null && y != null && parseInt(x, 16) === parseInt(y, 16);
+      const readOf = async cmd => { const p = have.get(cmd), r = await send(p.t, p.q), b = (r?.body || '').trim(); return okBody(r) && b.toUpperCase().startsWith(cmd + ':') ? b.slice(cmd.length + 1) : null; };
+      const done = new Set();
+      // one setting: send it when it differs, then read it back
+      const writeOne = async (cmd, note = '') => {
+        done.add(cmd);
+        if (lost) return;
         const p = have.get(cmd), d = shDec(cmd, fam), want = shToData(d, v[cmd], shWidth(fam, cmd));
-        if (want == null) { out.push({ bad: true, t: `${shName(cmd)}: no valid value` }); continue; }
-        const read = async () => { const r = await send(p.t, p.q); const b = (r?.body || '').trim(); return okBody(r) && b.toUpperCase().startsWith(cmd + ':') ? b.slice(cmd.length + 1) : null; };
-        let now = await read();
-        if (now == null || parseInt(now, 16) !== parseInt(want, 16)) {
+        if (want == null) { out.push({ bad: true, t: `${shName(cmd)}: no valid value` }); return; }
+        let now = await readOf(cmd);
+        if (!same(now, want)) {
           const r = await send(p.t, `${cmd}:${want}`);
-          if (!okBody(r)) { out.push({ bad: true, t: `${shName(cmd)}: ${engVerdict(r).res}` }); continue; }
-          await sleep(cmd === 'OSE:31' ? 1500 : 120); now = await read();
+          if (!okBody(r)) { out.push({ bad: true, t: `${shName(cmd)}: ${engVerdict(r).res}${note}` }); return; }
+          await sleep(cmd === 'OSE:31' ? 1500 : 120); now = await readOf(cmd);
         }
-        out.push(now != null && parseInt(now, 16) === parseInt(want, 16) ? { t: `${shName(cmd)}: ${shLabel(d, v[cmd])}` } : { bad: true, t: `${shName(cmd)}: reads ${now == null ? '?' : shLabel(d, shFromData(d, now))}` });
+        out.push(same(now, want) ? { t: `${shName(cmd)}: ${shLabel(d, v[cmd])}${note}` } : { bad: true, t: `${shName(cmd)}: reads ${now == null ? '?' : shLabel(d, shFromData(d, now))}${note}` });
+      };
+      // Some settings can only be written in a certain mode (knee point needs knee Manual, the matrix needs
+      // matrix type User, picture level needs auto iris …): the same list Restore uses. When the mode should
+      // end up different, the camera gets that mode for a moment and the chosen mode back afterwards.
+      for (const en of MODE_ENABLERS) {
+        const deps = en.deps.filter(x => todo.includes(x) && !done.has(x));
+        if (lost || !deps.length || !have.has(en.ctl)) continue;
+        const w = shWidth(fam, en.ctl), cur = await readOf(en.ctl);
+        if (cur == null) continue;
+        const chosen = (v[en.ctl] ?? '') !== '' && shDec(en.ctl, fam) ? shToData(shDec(en.ctl, fam), v[en.ctl], w) : null;
+        const final = chosen ?? cur;
+        if (same(final, en.on)) { if (chosen != null && !done.has(en.ctl)) await writeOne(en.ctl); for (const x of deps) await writeOne(x); continue; }
+        const r = await send(have.get(en.ctl).t, `${en.ctl}:${en.on.padStart(w, '0')}`);
+        if (!okBody(r)) { for (const x of deps) { done.add(x); out.push({ bad: true, t: `${shName(x)}: needs ${en.label}, which the camera refused` }); } continue; }
+        await sleep(en.wait || 300);
+        for (const x of deps) await writeOne(x, ` (set in ${en.label})`);
+        await send(have.get(en.ctl).t, `${en.ctl}:${final}`); await sleep(en.wait || 300);
+        if (!same(await readOf(en.ctl), final)) out.push({ bad: true, t: `${shName(en.ctl)}: did not go back after ${en.label}` });
+        if (chosen != null) await writeOne(en.ctl);
       }
+      for (const cmd of todo) if (!done.has(cmd)) await writeOne(cmd);
     }, progress);
   } catch (e) { out.push({ bad: true, t: e.message }); }
   if (lost) out.push({ bad: true, t: 'The camera stopped answering. The rest was not sent.' });
