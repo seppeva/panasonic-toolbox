@@ -4524,10 +4524,11 @@ const SH_DEC = {
   'OSD:3A': { kind: 'enum', map: { 0: 'Off', 1: 'Low', 2: 'High' } }, // DNR
   'OSA:20': { kind: 'lin', lo: 0x22, hi: 0xB6, vlo: 70, vhi: 107, unit: '%' }, // Knee point, 0.25 % a step
   'OSA:2A': { kind: 'lin', lo: 0, hi: 0x13, vlo: 90, vhi: 109, unit: '%' }, // White clip level
-  'OSE:31': { kind: 'enum', map: { 0: 'Normal', 1: 'EBU', 2: 'NTSC', 3: 'User' } }, // Matrix type (to be checked on a camera)
   'OSJ:10': { kind: 'lin', lo: 0, hi: 300, vlo: -150, vhi: 150 }, // G pedestal, like R and B
 };
 const SH_DEC_FAMS = new Set(['UE150', 'UE150A', 'UE100', 'UE80']);
+// Matrix type has the same values on every model that has it, except the UE160 (there OSE:31 is Preset Matrix)
+const SH_DEC_ALL = { 'OSE:31': { kind: 'enum', map: { 0: 'Normal', 1: 'EBU', 2: 'NTSC', 3: 'User', 4: 'Professional' } } };
 const MX_CH = ['R', 'G', 'B'];
 const MX_CELL = { 'R-G': 'OSD:A4', 'R-B': 'OSD:A5', 'G-R': 'OSD:A6', 'G-B': 'OSD:A7', 'B-R': 'OSD:A8', 'B-G': 'OSD:A9' };
 const CC_ORDER = ['B_Mg', 'Mg', 'Mg_R', 'Mg_R_R', 'R', 'R_R_Yl', 'R_Yl', 'R_Yl_Yl', 'Yl', 'Yl_Yl_G', 'Yl_G', 'G', 'G_Cy', 'Cy', 'Cy_B', 'B'];
@@ -4541,7 +4542,7 @@ const SH_TILES = [
 ];
 const SH_ORDER = SH_TILES.flatMap(t => t.f); // the order things are sent in: a mode before its values, the matrix type before the matrix
 const shVal = () => store.get('shForm', {});
-const shDec = (cmd, fam) => paramIndex.get(cmd)?.dec || (SH_DEC_FAMS.has(fam || 'UE150') ? SH_DEC[cmd] : null);
+const shDec = (cmd, fam = 'UE150') => paramIndex.get(cmd)?.dec || (fam !== 'UE160' && SH_DEC_ALL[cmd]) || (SH_DEC_FAMS.has(fam) ? SH_DEC[cmd] : null);
 const shName = cmd => (paramIndex.get(cmd)?.name || cmd).replace(/^Color Correction /, '').replace(/\s*\[[^\]]*\]\s*$/, '');
 // how many hex digits the camera uses: from the standard scene files, else from the range
 function shWidth(fam, cmd) {
@@ -4568,7 +4569,8 @@ const shLabel = (d, v) => d.kind === 'enum' ? (d.map[v] ?? v) : `${+v > 0 && d.v
 function shAvail() {
   const cams = engCams().filter(c => !isCtrl(c));
   if (!cams.length) return new Set(paramsFor({ model: 'AW-UE150' }).map(p => p.cmd));
-  return new Set(cams.flatMap(c => paramsFor(c).filter(p => shDec(p.cmd, profileFor(c.model).fam)).map(p => p.cmd)));
+  // a camera whose model is not known yet counts as an AW-UE150 until it answers (renderShade asks it)
+  return new Set(cams.flatMap(c => { const m = c.model ? c : { model: 'AW-UE150' }; return paramsFor(m).filter(p => shDec(p.cmd, profileFor(m.model).fam)).map(p => p.cmd); }));
 }
 function shField(cmd, v, label) {
   const d = shDec(cmd), val = v[cmd] ?? '';
@@ -4604,6 +4606,8 @@ function renderShade() {
   renderCamPick($('#shCams'), $('#shZones'), renderShade);
   $('#shScene').value = store.get('shScene', '');
   shRenderForm();
+  const unknown = engCams().filter(c => !isCtrl(c) && !c.model);
+  if (unknown.length) Promise.allSettled(unknown.map(c => identify(c))).then(() => { if (unknown.some(c => c.model) && $('#tab-shade').classList.contains('active')) shRenderForm(); });
 }
 $('#shScene').onchange = () => store.set('shScene', $('#shScene').value);
 $('#shClear').onclick = () => { store.set('shForm', {}); shRenderForm(); };
